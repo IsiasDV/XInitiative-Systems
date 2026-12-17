@@ -1,14 +1,37 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-REM Local-only script: extracts the newest XInitiative_GitHub_Repo*.zip into this repo
-REM and then launches publish_update.bat. Listed in .gitignore so it stays private.
+REM Local-only script: syncs with GitHub, extracts the newest XInitiative_GitHub_Repo*.zip
+REM into this repo, and then launches publish_update.bat. Listed in .gitignore so it stays private.
 
 set "REPO_DIR=%~dp0"
 if "%REPO_DIR:~-1%"=="\" set "REPO_DIR=%REPO_DIR:~0,-1%"
 set "DL_DIR=%USERPROFILE%\Downloads"
 set "ZIP_PATH="
 
+pushd "%REPO_DIR%"
+
+echo Syncing with GitHub (origin/main)...
+git pull --rebase --autostash origin main
+if errorlevel 1 (
+    echo [WARN] Rebase encountered a conflict or error.
+    echo        If you see a conflict, run:
+    echo          git checkout --theirs FlipX_Python.zip StationX_Python.zip version.json
+    echo          git add FlipX_Python.zip StationX_Python.zip version.json
+    echo          git rebase --continue
+    echo          git push origin main
+    pause
+    popd
+    exit /b 1
+)
+
+echo Pushing any pending local commits...
+git push origin main
+if errorlevel 1 (
+    echo [WARN] Initial push did not complete - continuing with extract and publish...
+)
+
+echo.
 echo Looking for the newest XInitiative_GitHub_Repo zip...
 
 REM 1) Check the repository folder first, then Downloads
@@ -21,6 +44,7 @@ if "%ZIP_PATH%"=="" (
     echo   - "%REPO_DIR%"
     echo   - "%DL_DIR%"
     pause
+    popd
     exit /b 1
 )
 
@@ -31,6 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '%Z
 if errorlevel 1 (
     echo [ERROR] Extraction failed.
     pause
+    popd
     exit /b 1
 )
 
@@ -42,7 +67,9 @@ if exist "%REPO_DIR%\publish_update.bat" (
 ) else (
     echo [ERROR] publish_update.bat was not found in "%REPO_DIR%" after extracting.
     pause
+    popd
     exit /b 1
 )
 
+popd
 endlocal
