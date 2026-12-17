@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "flipx": {
+    "filename": "FlipX_Python.zip",
+    "version": "1.0.0",
+    "sha256": "1d47c0d243e72e9d018c18f3381ca778f419864dc77dfb89749168de4330f393",
+    "size_bytes": 4007903
+  },
+  "stationx": {
+    "filename": "StationX_Python.zip",
+    "version": "1.0.0",
+    "sha256": "9a85578ab1b7b1a27e42c154203f457f1fd35ddf702e803a3aa78974b190fe20",
+    "size_bytes": 4495527
+  }
+}
