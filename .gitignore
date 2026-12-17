@@ -1,0 +1,24 @@
+# Local-only publishing & automation scripts (keep private)
+auto_extract_and_publish.bat
+publish_update.bat
+
+# Do not commit local repo archive copies
+XInitiative_GitHub_Repo*.zip
+
+# Local user data, logs & updater state
+data/
+saves/
+update_log.txt
+update_state.json
+*.upd_tmp
+
+# Python cache & environment
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / editor metadata
+Thumbs.db
+.DS_Store
+desktop.ini
