@@ -1,16 +1,16 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.8.7",
+  "version": "1.8.8",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.8.7",
-    "sha256": "ea658c7ea25b8ec73372f64c503e02126797644fc0bc353ecca15584d1d378b2",
-    "size_bytes": 4653806
+    "version": "1.8.8",
+    "sha256": "aa12a51f8d21e426207a89a1eb05ba144cc5ceb2c496eb039603c27573a8f93e",
+    "size_bytes": 4654154
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.8.7",
-    "sha256": "d57120af8fcb15da7465e8c96e3115345793e1c54fb63679bd4d5e8f660e38b9",
-    "size_bytes": 5470351
+    "version": "1.8.8",
+    "sha256": "03256606deb15dfa1b48988169ef9271c304174ba8262ff1fd4060e236d939b3",
+    "size_bytes": 5470694
   }
 }
