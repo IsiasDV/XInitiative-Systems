@@ -4,13 +4,13 @@
   "flipx": {
     "filename": "FlipX_Python.zip",
     "version": "1.0.1",
-    "sha256": "1fe63646fc024ef81a5e1f82462786bb61686264a3142141cf12c9b65b6ac662",
-    "size_bytes": 4014636
+    "sha256": "1ccad7d203e51c7468abad87c05db84a8e624c3d118bd9ff01b7a11baefb3951",
+    "size_bytes": 4015775
   },
   "stationx": {
     "filename": "StationX_Python.zip",
     "version": "1.0.1",
-    "sha256": "66e7eb749439b9b7ff287bdec6ca03e88d08cdd1116d745be8e83e30d4fefc15",
-    "size_bytes": 4502415
+    "sha256": "ec8e5912f4074936f8989352ecf62f16150403450400d5c606d0a8f35763fa50",
+    "size_bytes": 4503428
   }
 }
