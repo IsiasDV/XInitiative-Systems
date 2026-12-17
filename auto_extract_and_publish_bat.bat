@@ -64,6 +64,19 @@ echo Extraction complete!
 if exist "%REPO_DIR%\publish_update.bat" (
     echo Launching publish_update.bat...
     call "%REPO_DIR%\publish_update.bat"
+    if not errorlevel 1 (
+        if exist "%ZIP_PATH%" (
+            echo Cleaning up "%ZIP_PATH%"...
+            del /f /q "%ZIP_PATH%"
+            if exist "%ZIP_PATH%" (
+                echo [WARN] Could not delete "%ZIP_PATH%".
+            ) else (
+                echo Deleted "%ZIP_PATH%".
+            )
+        )
+    ) else (
+        echo [WARN] publish_update.bat exited with an error - keeping "%ZIP_PATH%".
+    )
 ) else (
     echo [ERROR] publish_update.bat was not found in "%REPO_DIR%" after extracting.
     pause
