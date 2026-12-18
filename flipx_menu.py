@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.95"
+APP_VERSION = "1.9.96"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -1798,12 +1798,14 @@ class Assets:
         self.images: dict[str, pygame.Surface] = {}
         self.fonts: dict[tuple[str, int], StyledFont] = {}
         self._thumb_cache: dict[str, pygame.Surface] = {}
+        self._theme_bg_cache: pygame.Surface | None = None
 
     def set_theme(self, theme: str) -> None:
         t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
+            self._theme_bg_cache = None
 
     def img(self, filename: str) -> pygame.Surface:
         if filename not in self.images:
@@ -1819,6 +1821,22 @@ class Assets:
                 surf.fill((80, 80, 100, 255))
                 self.images[filename] = surf
         return self.images[filename]
+
+    def theme_bg(self) -> pygame.Surface | None:
+        if self._theme_bg_cache is not None:
+            return self._theme_bg_cache
+        if self.theme != "classic":
+            p = ASSETS_DIR / "themes" / self.theme / "ThemeBg.png"
+            if p.exists():
+                try:
+                    raw = pygame.image.load(str(p))
+                    if raw.get_size() != (NATIVE_W, NATIVE_H):
+                        raw = pygame.transform.smoothscale(raw, (NATIVE_W, NATIVE_H))
+                    self._theme_bg_cache = raw.convert()
+                    return self._theme_bg_cache
+                except Exception:
+                    pass
+        return None
 
     def font(self, filename: str, size: int) -> StyledFont:
         # Unify all UI text on the bold X-brand console display font
@@ -3047,44 +3065,11 @@ class FlipXApp:
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
     def _draw_theme_bg(self, surf: pygame.Surface) -> None:
-        bg_col = self._theme_colors()[0]
-        surf.fill(bg_col)
-        if self.sys_settings.get("theme", "classic") != "water":
+        bg_img = self.assets.theme_bg()
+        if bg_img is not None:
+            surf.blit(bg_img, (0, 0))
             return
-        now = time.monotonic()
-        w, h = surf.get_size()
-        # Smooth ocean vertical gradient (deep cerulean -> vibrant aqua)
-        step = 12
-        for y in range(0, h, step):
-            tt = y / max(1, h - 1)
-            r = int(4 + 12 * tt)
-            g = int(28 + 68 * tt + 8 * math.sin(now * 0.9 + tt * 3.0))
-            b = int(58 + 96 * tt + 10 * math.cos(now * 0.7 + tt * 2.5))
-            pygame.draw.rect(surf, (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))), (0, y, w, step))
-        # Animated caustic wave ribbons
-        wave_surf = pygame.Surface((w, h), pygame.SRCALPHA)
-        for k in range(3):
-            pts = []
-            base_y = h * (0.28 + 0.24 * k)
-            spd = 1.15 + 0.35 * k
-            for x in range(0, w + 24, 24):
-                wy = base_y + math.sin(x * 0.018 + now * spd + k * 2.1) * (10 + k * 4)
-                pts.append((x, int(wy)))
-            if len(pts) > 1:
-                pygame.draw.lines(wave_surf, (130, 238, 255, 42 - k * 8), False, pts, 3)
-        # Rising translucent bubbles with glossy specular dot
-        for i in range(18):
-            seed = i * 97.3
-            rad = 4 + (i % 5) * 3
-            spd_y = 18.0 + (i % 4) * 9.0
-            by = h - ((now * spd_y + seed * 3.7) % (h + 40)) + 20
-            bx = ((seed * 13.1) % w) + math.sin(now * 1.4 + seed) * (6 + (i % 3) * 4)
-            ibx, iby = int(bx), int(by)
-            pygame.draw.circle(wave_surf, (180, 246, 255, 46), (ibx, iby), rad)
-            pygame.draw.circle(wave_surf, (215, 252, 255, 118), (ibx, iby), rad, 1)
-            sr = max(1, rad // 3)
-            pygame.draw.circle(wave_surf, (245, 255, 255, 170), (ibx - rad // 3, iby - rad // 3), sr)
-        surf.blit(wave_surf, (0, 0))
+        surf.fill(self._theme_colors()[0])
 
     def _draw_themed_card(
         self,
@@ -3099,12 +3084,12 @@ class FlipXApp:
         is_water = self.sys_settings.get("theme", "classic") == "water"
         rad = max(radius, min(rect.h // 2, 16)) if is_water else radius
         pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
-        if is_water and rect.w > 12 and rect.h > 10:
-            # Bubble-esque top specular sheen inside the button/card
-            gloss = pygame.Surface((rect.w, max(4, rect.h // 2)), pygame.SRCALPHA)
-            pygame.draw.rect(gloss, (220, 252, 255, 58 if is_foc else 38), (2, 1, rect.w - 4, max(3, rect.h // 2 - 2)), border_radius=max(2, rad - 2))
-            surf.blit(gloss, (rect.x, rect.y))
-        bcol = ((150, 248, 255) if is_foc else (105, 224, 255)) if is_water else border_col
+        if is_water and rect.w > 18 and rect.h > 14:
+            # Zero-allocation bubble-esque top specular arc + droplet highlight
+            gloss_col = (210, 252, 255) if is_foc else (142, 232, 252)
+            pygame.draw.line(surf, gloss_col, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
+            pygame.draw.circle(surf, (235, 255, 255), (rect.x + max(8, rad // 2 + 4), rect.y + 6), 2)
+        bcol = ((155, 248, 255) if is_foc else (105, 224, 255)) if is_water else border_col
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
@@ -5583,7 +5568,7 @@ class FlipXApp:
 
     def draw_settings(self, surf: pygame.Surface) -> None:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
-        surf.fill(bg_col)
+        self._draw_theme_bg(surf)
         h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 22)
         b_font = self.assets.font("Roboto-Regular.ttf", 14)
         s_font = self.assets.font("Roboto-Regular.ttf", 11)
@@ -5593,7 +5578,7 @@ class FlipXApp:
         self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 92))
 
         rows = [
-            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'sunset': 'Sunset', 'mint': 'Mint', 'arcade': 'Arcade', 'dark_silver': 'Dark Silver' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'sunset': 'Sunset', 'mint': 'Mint', 'arcade': 'Arcade', 'dark_silver': 'Dark Silver', 'water': 'Water' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
@@ -5604,15 +5589,15 @@ class FlipXApp:
             ry = 114 + i * 48
             r = pygame.Rect(110, ry, 420, 40)
             is_sel = (not self.set_close_focused) and (self.set_focus_idx == i)
-            pygame.draw.rect(surf, sel_col if is_sel else card_col, r, border_radius=8)
-            pygame.draw.rect(surf, (255, 225, 100) if is_sel else brd_col, r, 2 if is_sel else 1, border_radius=8)
+            self._draw_themed_card(surf, r, sel_col if is_sel else card_col, brd_col, 2 if is_sel else 1, 8, is_foc=is_sel)
             l_surf = b_font.render(label, True, (245, 248, 255))
             v_col = (150, 225, 255) if i == 1 else ((130, 245, 175) if i == 5 else (220, 232, 255))
             v_surf = b_font.render(val, True, v_col)
             self._blit_text_centered(surf, l_surf, (205, ry + 20))
             self._blit_text_centered(surf, v_surf, (450, ry + 20))
 
-        ctrl_name = self.ctrl.active_device() or "None detected"
+        _cd = self.ctrl.active_device()
+        ctrl_name = _cd.get_name() if _cd is not None else "None detected"
         foot = s_font.render(f"FlipX v{APP_VERSION}   |   Controller: {ctrl_name}", True, (155, 175, 205))
         self._blit_text_centered(surf, foot, (NATIVE_W // 2, 420))
 
@@ -8112,11 +8097,7 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
                         pass
                 sw_m = int(_win_u32.GetSystemMetrics(0) or 1280)
                 sh_m = int(_win_u32.GetSystemMetrics(1) or 720)
-                if sw_m >= 1000:
-                    # Dock bottom-left over Stripe's empty dark panel so the card form stays uncovered!
-                    osk_x = 24
-                else:
-                    osk_x = max(0, (sw_m - ow) // 2)
+                osk_x = max(0, (sw_m - ow) // 2)
                 osk_y = max(0, sh_m - oh - 24)
                 _win_u32.ShowWindow(osk_hwnd, 4)  # SW_SHOWNOACTIVATE
                 _enforce_osk_topmost(frame_changed=True)

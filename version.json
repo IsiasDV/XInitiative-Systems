@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.95",
+  "version": "1.9.96",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.95",
-    "sha256": "48c4f619106abefd58fc14769127d147ba40afb5548e852f38049a560eb4414c",
-    "size_bytes": 4862397
+    "version": "1.9.96",
+    "sha256": "3c989c8f5436a9534d9d3101f56e4fa6b90ac6225c6c91d73431a413bd6f4fdf",
+    "size_bytes": 5230267
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.95",
-    "sha256": "9ccc2e7e3ae38d2ec97b5ed0e0abe06924a94188ae6465a74b7d178471264fb5",
-    "size_bytes": 5830248
+    "version": "1.9.96",
+    "sha256": "4524504bb7b390a0952ce5d0011ec3a108af3f0ff54f6a9b54b005b8a315b7c5",
+    "size_bytes": 6869678
   },
-  "notes": "v1.9.95: FlipX pillarboxes Stripe Checkout into its centered 4:3 resolution with black side bars and responsive zoom scaling; added animated Water theme with bubble-esque UI & 15 aqua PNGs to FlipX, and animated Fire theme with molten ember UI & 15 flame PNGs to StationX (11 themes each, 6+5 selector grid)."
+  "notes": "v1.9.96: Center OSK at bottom middle on both FlipX and StationX; replace per-frame animated theme backgrounds with cached high-quality static ThemeBg.png wallpapers + zero-allocation bubble/ember button accents; fix Water/Fire showing as 'Classic' in Settings; fix controller object repr in Settings footer."
 }
