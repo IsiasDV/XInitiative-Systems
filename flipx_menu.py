@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.97"
+APP_VERSION = "1.9.98"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -2600,6 +2600,9 @@ class FlipXApp:
                 raw_friends = list(getattr(self, "friends_list", None) or [])
                 if uid > 0:
                     st_fr, res_fr = api_request("GET", f"/api/friends/{uid}")
+                    if st_fr == 404:
+                        self._ensure_account_registered_online(uid, str(self.account.get("name", "")), str(self.account.get("pfp", DEFAULT_PFP)))
+                        st_fr, res_fr = api_request("GET", f"/api/friends/{uid}")
                     if st_fr == 200 and isinstance(res_fr, dict) and isinstance(res_fr.get("friends"), list):
                         raw_friends = res_fr["friends"]
                         self.friends_list = raw_friends
@@ -3437,6 +3440,15 @@ class FlipXApp:
         self._init_account()
         self.set_status("Account deleted and ID freed.", 3.0)
 
+    def _ensure_account_registered_online(self, uid: int, name: str, pfp: str = "") -> tuple[int, dict[str, Any]]:
+        """Auto-register a locally logged-in account on the online server if its DB row is missing."""
+        clean_name = str(name or "").strip()
+        if not uid or uid < 100000000 or uid > 999999999 or not clean_name:
+            return 0, {}
+        chosen_pfp = str(pfp or DEFAULT_PFP).strip() or DEFAULT_PFP
+        st, res = api_request("POST", "/api/signup", {"name": clean_name, "uniqueID": int(uid), "pfp": chosen_pfp})
+        return st, (res if isinstance(res, dict) else {})
+
     def _save_customize(self) -> None:
         new_name = self.draft_name.strip()
         if not new_name:
@@ -3453,8 +3465,11 @@ class FlipXApp:
         status_msg = "Account customized!"
         if uid:
             status, res = api_request("POST", "/api/account/update", {"uniqueID": uid, "name": new_name, "pfp": chosen_pfp})
-            if status == 404 and str(res.get("error", "")).strip().lower() == "not found":
-                status_msg = "Saved locally! Restart server for online sync."
+            if status == 404:
+                self._ensure_account_registered_online(uid, new_name, chosen_pfp)
+                status, res = api_request("POST", "/api/account/update", {"uniqueID": uid, "name": new_name, "pfp": chosen_pfp})
+            if status == 404:
+                status_msg = "Saved locally! Online sync will retry later."
             elif status not in (200, 0):
                 self.set_status(res.get("error", "Could not update account online."), 3.0)
                 return
@@ -4857,10 +4872,19 @@ class FlipXApp:
         def _worker() -> None:
             try:
                 status, res = api_request("GET", f"/api/friends/{uid}")
+                if status == 404:
+                    acc_name = str(self.account.get("name", "")).strip()
+                    acc_pfp = str(self.account.get("pfp", DEFAULT_PFP)).strip() or DEFAULT_PFP
+                    if acc_name:
+                        self._ensure_account_registered_online(uid, acc_name, acc_pfp)
+                        status, res = api_request("GET", f"/api/friends/{uid}")
                 if status == 200:
                     self.friends_list = res.get("friends", [])
                     self.incoming_requests = res.get("incoming_requests", [])
-                else:
+                elif status == 404:
+                    self.friends_list = []
+                    self.incoming_requests = []
+                elif status != 0:
                     self.set_status(res.get("error", "Could not load friends."), 3.0)
             finally:
                 self.fr_syncing = False

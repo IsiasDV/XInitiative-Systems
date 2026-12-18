@@ -597,7 +597,26 @@ class XInitHandler(BaseHTTPRequestHandler):
                 try:
                     row = conn.execute("SELECT * FROM accounts WHERE unique_id = ?", (uid,)).fetchone()
                     if not row:
-                        self._send_json(404, {"error": "Account not found."})
+                        if not new_name:
+                            self._send_json(404, {"error": "Account not found."})
+                            return
+                        now = time.time()
+                        final_pfp = str(new_pfp).strip() if new_pfp is not None else "xinit"
+                        conn.execute(
+                            """
+                            INSERT INTO accounts (unique_id, name, favorite_game, pfp, status, current_game, last_seen, created_at)
+                            VALUES (?, ?, 'None yet', ?, 'online', '', ?, ?)
+                            """,
+                            (uid, new_name, final_pfp, now, now),
+                        )
+                        conn.commit()
+                        self._send_json(200, {
+                            "name": new_name,
+                            "uniqueID": uid,
+                            "favorite_game": "None yet",
+                            "pfp": final_pfp,
+                            "auto_registered": True,
+                        })
                         return
                     final_name = new_name if new_name else row["name"]
                     final_pfp = str(new_pfp).strip() if new_pfp is not None else (row["pfp"] if "pfp" in row.keys() else "")

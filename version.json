@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.97",
+  "version": "1.9.98",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.97",
-    "sha256": "d6642ea70340ffcc3b4ffbc0d62913c5563e5aab4803aa70fa0e2bab914c49c1",
-    "size_bytes": 5231596
+    "version": "1.9.98",
+    "sha256": "abde44cd6630b42be481c0ee2167993acd3bba0801a49740ac732ac06bdc3e5d",
+    "size_bytes": 5232047
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.97",
-    "sha256": "d7c8f6bf134ead84c6b95ff806e7a3d2aa6a408bdec286bd0b499dc27f8039ec",
-    "size_bytes": 6871020
+    "version": "1.9.98",
+    "sha256": "37678b3b0caf42e2f71ff892121cd774bd57028c315b8a841ce3238c8870d98b",
+    "size_bytes": 6871460
   },
-  "notes": "v1.9.97: Launch Stripe checkout and OSK silently with zero black terminal window (CREATE_NO_WINDOW + pythonw.exe when available) while logging errors and tracebacks to logs/checkout.log and logs/osk.log; added Launch_FlipX.pyw and Launch_StationX.pyw silent boot launchers logging to logs/system.log."
+  "notes": "v1.9.98: Fix 'Account not found.' on Customize Account Save and 'Account not registered' on Friends menu. Server /api/account/update now auto-registers missing valid accounts; clients auto-register via /api/signup and retry cleanly on 404 across Customize Account, Friends, and game-launch social sync."
 }
