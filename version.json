@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "flipx": {
-    "version": "2.1.2",
+    "version": "2.1.3",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "58211e1b8a76644bb623617ed460c9258ee9fa044d0a57377f35564fe5e52f20",
-    "size_bytes": 8196355
+    "sha256": "0317325417532387d8b7d77fa71afe7321b3b434dba6318a6c447a1087842adc",
+    "size_bytes": 8197498
   },
   "stationx": {
-    "version": "2.1.2",
+    "version": "2.1.3",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "fc1e0623ef9f3f762a9bc47cc2da7aebbc52a5f7d062eef23ff67856af8f3f94",
-    "size_bytes": 14177320
+    "sha256": "1ece7ac444581d89ef39880242cdfe4aad998b132e5cb1c6d81c148b4964015a",
+    "size_bytes": 14178468
   },
-  "notes": "v2.1.2: Removed redundant Storage line from Game Data Management modal on both FlipX and StationX."
+  "notes": "v2.1.3: Added FlipX/StationX Account & Mutual Friends Injector (window.XInitiativeAccountInjector, postMessage, /api/ownership/record, and /api/game-friends/<uid>/<game_id>) so online games receive both accounts and friends who mutually own the game."
 }

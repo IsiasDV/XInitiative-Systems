@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.1.3"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -932,22 +932,61 @@ def run_web_window(
                         if (xinitCtx && typeof xinitCtx === "object") {{
                             var xUser = xinitCtx.user || {{}};
                             var xFriends = Array.isArray(xinitCtx.friends) ? xinitCtx.friends : [];
+                            var xGameFriends = Array.isArray(xinitCtx.game_friends) ? xinitCtx.game_friends : xFriends.filter(function(f) {{ return Boolean(f && f.owns_game); }});
+                            var xAccountRef = String(xUser.account_ref || "");
                             var xFriendNames = xFriends.map(function(f) {{
-                                return f.username || f.displayName || String(f.uniqueID || "");
+                                return f.username || f.displayName || f.name || String(f.uniqueID || "");
+                            }}).filter(Boolean);
+                            var xGameFriendNames = xGameFriends.map(function(f) {{
+                                return f.username || f.displayName || f.name || String(f.uniqueID || "");
                             }}).filter(Boolean);
                             try {{
                                 localStorage.setItem("xinit_user", JSON.stringify(xUser));
+                                localStorage.setItem("xinit_account_ref", xAccountRef);
                                 localStorage.setItem("xinit_friends", JSON.stringify(xFriends));
+                                localStorage.setItem("xinit_game_friends", JSON.stringify(xGameFriends));
                                 localStorage.setItem("xinit_friends_usernames", JSON.stringify(xFriendNames));
+                                localStorage.setItem("xinit_game_friends_usernames", JSON.stringify(xGameFriendNames));
                                 localStorage.setItem("xinit_system", String(xinitCtx.system || ""));
                                 localStorage.setItem("xinit_game_id", String(xinitCtx.game_id || ""));
                                 localStorage.setItem("xinit_hub_url", String(xinitCtx.hub_url || ""));
                             }} catch (e) {{}}
+                            var xInjectPayload = {{
+                                type: "xinit:account-inject",
+                                system: String(xinitCtx.system || ""),
+                                game_id: String(xinitCtx.game_id || ""),
+                                hub_url: String(xinitCtx.hub_url || ""),
+                                user: xUser,
+                                account_ref: xAccountRef,
+                                game_friends: xGameFriends,
+                                friends: xFriends,
+                                save_slot: xinitCtx.save_slot || 1
+                            }};
+                            window.XInitiativeAccountInjector = {{
+                                version: "1.0",
+                                isReady: function() {{ return Boolean(xUser && xUser.uniqueID); }},
+                                getAccount: function() {{ return xUser; }},
+                                getAccountRef: function() {{ return xAccountRef; }},
+                                getMutualFriends: function() {{ return xGameFriends; }},
+                                getMutualFriendUsernames: function() {{ return xGameFriendNames; }},
+                                getAllFriends: function() {{ return xFriends; }},
+                                getInjectionPayload: function() {{ return xInjectPayload; }},
+                                onReady: function(cb) {{
+                                    if (typeof cb !== "function") return;
+                                    try {{ cb(xInjectPayload); }} catch (e) {{}}
+                                    window.addEventListener("xinitiative:account-ready", function(ev) {{
+                                        try {{ cb(ev && ev.detail ? ev.detail : xInjectPayload); }} catch (e) {{}}
+                                    }});
+                                }}
+                            }};
                             window.XInitiativeBridge = {{
                                 getSocialContext: function() {{ return xinitCtx; }},
                                 getUser: function() {{ return xUser; }},
                                 getFriends: function() {{ return xFriends; }},
+                                getGameFriends: function() {{ return xGameFriends; }},
                                 getFriendUsernames: function() {{ return xFriendNames; }},
+                                getGameFriendUsernames: function() {{ return xGameFriendNames; }},
+                                getAccountInjector: function() {{ return window.XInitiativeAccountInjector; }},
                                 getSystem: function() {{ return String(xinitCtx.system || ""); }},
                                 getGameId: function() {{ return String(xinitCtx.game_id || ""); }},
                                 getHubUrl: function() {{ return String(xinitCtx.hub_url || ""); }},
@@ -964,6 +1003,8 @@ def run_web_window(
                             }};
                             try {{
                                 window.dispatchEvent(new CustomEvent("xinitiative:ready", {{ detail: xinitCtx }}));
+                                window.dispatchEvent(new CustomEvent("xinitiative:account-ready", {{ detail: xInjectPayload }}));
+                                window.postMessage(xInjectPayload, "*");
                             }} catch (e) {{}}
                         }}
                     }} catch (e) {{}}
@@ -2936,23 +2977,52 @@ class FlipXApp:
                             })
             except Exception:
                 pass
+            gid_for_inject = str(game.get("id") or slug)
+            acct_name = str(self.account.get("username") or self.account.get("name") or "").strip()
+            acct_ref = f"xinit:flipx:{uid}:{gid_for_inject}" if uid > 0 else ""
+            # Record ownership for free & launched games so mutual friends match across consoles
+            if uid > 0 and gid_for_inject:
+                threading.Thread(
+                    target=api_request,
+                    args=("POST", "/api/ownership/record", {"uid": uid, "game_id": gid_for_inject}),
+                    daemon=True,
+                ).start()
+            game_friends: list[dict[str, Any]] = []
+            try:
+                if uid > 0 and gid_for_inject:
+                    st_gf, res_gf = api_request("GET", f"/api/game-friends/{uid}/{gid_for_inject}")
+                    if st_gf == 200 and isinstance(res_gf, dict) and isinstance(res_gf.get("game_friends"), list):
+                        game_friends = res_gf["game_friends"]
+            except Exception:
+                game_friends = []
+            if not game_friends and social_friends:
+                sel_title_low = str(game.get("title", "")).strip().lower()
+                for fr in social_friends:
+                    fr_cg = str(fr.get("current_game", "")).strip().lower()
+                    if fr.get("owns_game") or (sel_title_low and fr_cg == sel_title_low):
+                        fr_copy = dict(fr)
+                        fr_copy["owns_game"] = True
+                        game_friends.append(fr_copy)
             social_ctx = {
                 "system": "FlipX",
-                "game_id": str(game.get("id") or slug),
+                "game_id": gid_for_inject,
                 "game_title": game.get("title", ""),
                 "hub_url": str(game.get("hub_url", "")),
                 "supports_save_sync": bool(game.get("supports_save_sync", True)),
                 "supports_friends_bridge": bool(game.get("supports_friends_bridge", True)),
                 "user": {
                     "uniqueID": uid,
-                    "username": self.account.get("username", ""),
-                    "displayName": self.account.get("username", ""),
+                    "username": acct_name,
+                    "displayName": acct_name,
+                    "name": acct_name,
                     "pfp": self.account.get("pfp", "classic"),
                     "system": "FlipX",
                     "status": "in-game",
                     "current_game": game.get("title", ""),
+                    "account_ref": acct_ref,
                 },
                 "friends": social_friends,
+                "game_friends": game_friends,
                 "save_slot": sel_slot,
             }
             try:

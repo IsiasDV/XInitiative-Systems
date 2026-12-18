@@ -353,6 +353,60 @@ class XInitHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "Not found"})
             return
 
+        if path.startswith("/api/game-friends/"):
+            parts = [p for p in path.split("/") if p]
+            if len(parts) != 4 or not parts[2].isdigit():
+                self._send_json(400, {"error": "Expected /api/game-friends/<uid>/<game_id>"})
+                return
+            uid = int(parts[2])
+            game_id = parts[3].strip()
+            with _DB_LOCK:
+                conn = get_conn()
+                try:
+                    me = conn.execute("SELECT unique_id FROM accounts WHERE unique_id = ?", (uid,)).fetchone()
+                    if not me:
+                        self._send_json(404, {"error": "Account not registered"})
+                        return
+                    my_ent = conn.execute(
+                        "SELECT 1 FROM entitlements WHERE unique_id = ? AND game_id = ?",
+                        (uid, game_id),
+                    ).fetchone()
+                    if not my_ent:
+                        self._send_json(200, {"game_id": game_id, "owner": False, "game_friends": []})
+                        return
+                    rows = conn.execute(
+                        """
+                        SELECT a.* FROM accounts a
+                        JOIN friends f ON (
+                            (f.uid_a = ? AND f.uid_b = a.unique_id)
+                            OR (f.uid_b = ? AND f.uid_a = a.unique_id)
+                        )
+                        JOIN entitlements e ON (
+                            e.unique_id = a.unique_id AND e.game_id = ?
+                        )
+                        ORDER BY a.name COLLATE NOCASE
+                        """,
+                        (uid, uid, game_id),
+                    ).fetchall()
+                    game_friends = []
+                    for r in rows:
+                        st, cur_game = effective_status(r)
+                        game_friends.append({
+                            "name": r["name"],
+                            "username": r["name"],
+                            "displayName": r["name"],
+                            "uniqueID": r["unique_id"],
+                            "favorite_game": r["favorite_game"] or "None yet",
+                            "status": st,
+                            "current_game": cur_game,
+                            "pfp": r["pfp"] if "pfp" in r.keys() else "",
+                            "owns_game": True,
+                        })
+                finally:
+                    conn.close()
+            self._send_json(200, {"game_id": game_id, "owner": True, "game_friends": game_friends})
+            return
+
         if path.startswith("/api/friends/"):
             uid_str = path.split("/")[-1]
             if not uid_str.isdigit():
@@ -868,6 +922,32 @@ class XInitHandler(BaseHTTPRequestHandler):
                     "card_last4": last4,
                     "error": reason,
                 })
+            return
+
+        if path == "/api/ownership/record":
+            uid = int(data.get("uid", 0) or 0)
+            game_id = str(data.get("game_id", "")).strip()
+            if uid <= 0 or not game_id:
+                self._send_json(400, {"ok": False, "error": "Missing uid or game_id"})
+                return
+            with _DB_LOCK:
+                conn = get_conn()
+                try:
+                    me = conn.execute("SELECT unique_id FROM accounts WHERE unique_id = ?", (uid,)).fetchone()
+                    if not me:
+                        self._send_json(404, {"ok": False, "error": "Account not registered"})
+                        return
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO entitlements (unique_id, game_id, amount_cents, currency, receipt_id, mode, created_at)
+                        VALUES (?, ?, 0, 'USD', '', 'library', ?)
+                        """,
+                        (uid, game_id, time.time()),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            self._send_json(200, {"ok": True, "uid": uid, "game_id": game_id})
             return
 
         if path == "/api/store/entitlements/revoke":

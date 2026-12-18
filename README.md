@@ -52,6 +52,7 @@ python flipx_menu.py       # or stationx_menu.py
 # Silent launch (no terminal window; writes logs to logs/)
 pythonw Launch_FlipX.pyw   # or Launch_StationX.pyw
 
+
 ```
 
 * **Tip**: `pywebview` uses Microsoft Edge WebView2 on Windows 10/11 (pre-installed on most systems). If a web game or Shop checkout window fails to open, install the **Edge WebView2 Evergreen Runtime**.
@@ -65,6 +66,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python3 flipx_menu.py      # or stationx_menu.py
+
 
 ```
 
@@ -90,6 +92,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python3 flipx_menu.py      # or stationx_menu.py
+
 
 ```
 
@@ -137,6 +140,7 @@ Recommended `game.json` fields:
   "meta": ["Action", "Singleplayer", "Controller Ready"]
 }
 
+
 ```
 
 #### Art & Asset Guidelines (Respect Console Quality Differences)
@@ -169,15 +173,33 @@ Keep separate art sizing for handheld **FlipX** vs. home-console **StationX** so
 
 Other developers do **not** need to fork the console menus or overwrite your store hub. Every FlipX and StationX console automatically loads **all** store links listed in `hub_links.json` from the repo (alongside your default games) and merges them into the Shop without being limited to one hub at a time:
 
-```json
+```
 {
   "hubs": [
     "https://home.riseoflyric.com",
     "https://hub.another-indie-studio.com"
   ]
 }
+
 ```
 
 * Add one URL per developer hub to `"hubs"` in `hub_links.json`—every console fetches it automatically during Shop sync and displays all linked games side by side.
+
 * Each hub URL can serve a single game via `/game.json` **or** multiple games via `/catalog.json` (`{"games": [...]}`).
+
 * For local testing before adding a link to the shared repo, drop URLs or game entries into `hub_sites.json` (or a local `hub_links.json`) inside your console folder.
+
+### 5. Account & Mutual Friends Injector (Online Games)
+
+When launching a web game inside FlipX or StationX (such as **Rise of Lyric** or other online games with their own account system), the console automatically injects `window.XInitiativeAccountInjector` so both the player's **online account** and **mutual in-game friends** (only friends who **also own** the game) are available right away:
+
+```js
+// Read injected account & mutual game-owning friends immediately or on ready
+window.XInitiativeAccountInjector.onReady((payload) => {
+  const account = payload.user;              // { uniqueID, username, displayName, pfp, system, account_ref }
+  const mutualFriends = payload.game_friends; // Only friends who also own this game (owns_game: true)
+});
+```
+
+* Also available via `localStorage` (`xinit_user`, `xinit_account_ref`, `xinit_game_friends`, `xinit_friends`), `window.XInitiativeBridge.getGameFriends()`, and `window.postMessage` (`type: "xinit:account-inject"`) for embedded iframes.
+* Both consoles automatically call `POST /api/ownership/record` on launch and query `GET /api/game-friends/<uid>/<game_id>` on `xinitiative_server.py`, so both free and paid games track mutual ownership across FlipX and StationX.
