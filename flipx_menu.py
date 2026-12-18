@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.9"
+APP_VERSION = "2.1.1"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -1327,20 +1327,59 @@ DEFAULT_HUB_SITES: list[dict[str, Any]] = [
 ]
 
 
+def _fetch_remote_hub_links() -> list[Any]:
+    """Fetch shared store hub URLs from GitHub so every console displays all linked dev hubs."""
+    url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/hub_links.json"
+    try:
+        raw = _http_get(url, timeout=4)
+        data = json.loads(raw.decode("utf-8", errors="replace"))
+        if isinstance(data, dict) and isinstance(data.get("hubs"), list):
+            return data["hubs"]
+        if isinstance(data, list):
+            return data
+    except Exception:
+        pass
+    return []
+
+
 def _load_hub_registry() -> list[dict[str, Any]]:
     custom = load_json(HUB_SITES_FILE, [])
+    if isinstance(custom, dict) and isinstance(custom.get("hubs"), list):
+        custom = custom["hubs"]
+    local_links_p = BASE_DIR / "hub_links.json"
+    local_links = load_json(local_links_p, []) if local_links_p.exists() else []
+    if isinstance(local_links, dict) and isinstance(local_links.get("hubs"), list):
+        local_links = local_links["hubs"]
+    remote_links = _fetch_remote_hub_links()
+
+    combined: list[Any] = list(DEFAULT_HUB_SITES)
+    if isinstance(remote_links, list):
+        combined.extend(remote_links)
+    if isinstance(local_links, list):
+        combined.extend(local_links)
+    if isinstance(custom, list):
+        combined.extend(custom)
+
     merged: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    for raw in list(DEFAULT_HUB_SITES) + (custom if isinstance(custom, list) else []):
+    seen_hubs: set[str] = set()
+    for raw in combined:
+        if isinstance(raw, str):
+            u = raw.strip().rstrip("/")
+            if not u.startswith(("http://", "https://")):
+                continue
+            raw = {"hub_url": u, "title": u.split("//", 1)[-1].split("/", 1)[0], "source": "hub"}
         if not isinstance(raw, dict):
             continue
         hub_url = str(raw.get("hub_url", "")).strip().rstrip("/")
         play_url = str(raw.get("url", raw.get("playUrl", ""))).strip()
         title = str(raw.get("title", "")).strip() or "Hub Game"
         gid = str(raw.get("id", "")).strip() or _slugify(title)
-        if gid in seen_ids:
+        if gid in seen_ids or (hub_url and hub_url in seen_hubs):
             continue
         seen_ids.add(gid)
+        if hub_url:
+            seen_hubs.add(hub_url)
         merged.append({
             "id": gid,
             "title": title,
@@ -1417,7 +1456,47 @@ def _download_asset_if_changed(url: str, dest_path: Path, timeout: int = 6) -> b
 
 
 def sync_hub_storefront() -> list[dict[str, Any]]:
-    registry = _load_hub_registry()
+    raw_registry = _load_hub_registry()
+    registry: list[dict[str, Any]] = []
+    seen_cat_ids: set[str] = {str(x.get("id", "")).strip() for x in raw_registry}
+    for item in raw_registry:
+        registry.append(item)
+        h_url = str(item.get("hub_url", "")).strip().rstrip("/")
+        if h_url:
+            try:
+                raw_cat = _http_get(f"{h_url}/catalog.json", timeout=3)
+                cj = json.loads(raw_cat.decode("utf-8", errors="replace"))
+                games_list = cj.get("games") if isinstance(cj, dict) else (cj if isinstance(cj, list) else [])
+                if isinstance(games_list, list):
+                    for g_sub in games_list:
+                        if not isinstance(g_sub, dict):
+                            continue
+                        sub_title = str(g_sub.get("title", "")).strip() or "Hub Game"
+                        sub_id = str(g_sub.get("id", "")).strip() or _slugify(sub_title)
+                        if sub_id in seen_cat_ids:
+                            continue
+                        seen_cat_ids.add(sub_id)
+                        registry.append({
+                            "id": sub_id,
+                            "title": sub_title,
+                            "hub_url": str(g_sub.get("hub_url", h_url)).strip().rstrip("/"),
+                            "url": str(g_sub.get("url", g_sub.get("playUrl", ""))).strip(),
+                            "description": str(g_sub.get("description", g_sub.get("tagline", ""))).strip(),
+                            "status": str(g_sub.get("status", "Live")).strip(),
+                            "is_web": bool(g_sub.get("is_web", True)),
+                            "supports_save_sync": bool(g_sub.get("supports_save_sync", True)),
+                            "supports_friends_bridge": bool(g_sub.get("supports_friends_bridge", True)),
+                            "meta": list(g_sub.get("meta", [])) if isinstance(g_sub.get("meta"), list) else [],
+                            "source": str(g_sub.get("source", "hub")).strip(),
+                            "price_cents": int(g_sub.get("price_cents", 0) or 0),
+                            "currency": str(g_sub.get("currency", "USD")).strip().upper(),
+                            "thumb": str(g_sub.get("thumb", g_sub.get("thumbnail", ""))).strip(),
+                            "logo": str(g_sub.get("logo", "")).strip(),
+                            "version": str(g_sub.get("version", "")).strip(),
+                            "screenshots": list(g_sub.get("screenshots", [])) if isinstance(g_sub.get("screenshots"), list) else [],
+                        })
+            except Exception:
+                pass
     storefront: list[dict[str, Any]] = []
     for base_item in registry:
         entry = dict(base_item)
@@ -3089,7 +3168,7 @@ class FlipXApp:
                     elif cls_r.collidepoint(mouse_pos) or not _box.collidepoint(mouse_pos):
                         self.game_data_open = False
                         return
-            acts = self.ctrl.poll_actions()
+            acts = getattr(self, "ctrl_actions", set())
             if "back" in acts:
                 self.game_data_open = False
             elif "dpad_left" in acts:
@@ -7786,8 +7865,8 @@ class FlipXApp:
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             m = json.loads(resp.read().decode("utf-8"))
                         entry = m.get(SYSTEM_KEY, {}) if isinstance(m, dict) else {}
-                        if isinstance(entry, dict) and entry.get("filename"):
-                            zname = str(entry.get("filename") or UPDATE_ZIP_NAME)
+                        if isinstance(entry, dict) and (entry.get("filename") or entry.get("file") or entry.get("version") or m.get("version")):
+                            zname = str(entry.get("filename") or entry.get("file") or UPDATE_ZIP_NAME)
                             info = {
                                 "available": True,
                                 "version": str(entry.get("version") or m.get("version") or APP_VERSION),
@@ -8294,8 +8373,8 @@ class FlipXApp:
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             m = json.loads(resp.read().decode("utf-8"))
                         entry = m.get(SYSTEM_KEY, {}) if isinstance(m, dict) else {}
-                        if isinstance(entry, dict) and entry.get("filename"):
-                            zname = str(entry.get("filename") or UPDATE_ZIP_NAME)
+                        if isinstance(entry, dict) and (entry.get("filename") or entry.get("file") or entry.get("version") or m.get("version")):
+                            zname = str(entry.get("filename") or entry.get("file") or UPDATE_ZIP_NAME)
                             info = {
                                 "available": True,
                                 "version": str(entry.get("version") or m.get("version") or APP_VERSION),

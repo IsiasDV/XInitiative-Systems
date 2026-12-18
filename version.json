@@ -1,17 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.9",
+  "version": "2.1.1",
   "flipx": {
-    "version": "2.0.9",
+    "version": "2.1.1",
+    "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "9022486f53d95ff5f3c7964faad3392711540a17295002338b21cbdedb553867",
-    "size_bytes": 8195655
+    "sha256": "f8788984db33ea6bdfb4de754b1d911fda34c3156315113a0b9fdcc763db2c62",
+    "size_bytes": 8196445
   },
   "stationx": {
-    "version": "2.0.9",
+    "version": "2.1.1",
+    "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "bc0e19018a136667dcc4b26f08a0f78b37cefd51686a5c006ee7938b0d5bf5f6",
-    "size_bytes": 14176603
+    "sha256": "3d03038ea750d9b1e7a0cc32e1fd114bc6c14fed98d9d61628aae93656bbb2db",
+    "size_bytes": 14177410
   },
-  "notes": "v2.0.9: Added Game Data Management button (left of center dock tab) and moved game info + Delete Game into its modal so the expanded bottom dock shows a clean, un-dimmed game banner."
+  "notes": "v2.1.1: Fixed online GitHub raw version.json update check ('file' vs 'filename' key mismatch) in both boot and manual updaters, and added both keys to version.json for backwards compatibility."
 }
