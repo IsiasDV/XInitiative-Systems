@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.8"
+APP_VERSION = "2.0.9"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -2600,7 +2600,9 @@ class FlipXApp:
         self.btn_home_settings = AnimatedButton(set_home_img, 247, 60)
         self.btn_home_friends = AnimatedButton(self.assets.img("FriendsButton.png"), 474, 4)
         self.btn_home_shop = AnimatedButton(self.assets.img("ShopButton.png"), 552, 4)
-        self.dock_focus_idx = 0  # 0=Start Game, 1=File 1, 2=File 2, 3=File 3, 4=Delete Game
+        self.dock_focus_idx = 0  # 0=Start Game, 1=File 1, 2=File 2, 3=File 3, 4=Game Data
+        self.game_data_open = False
+        self.game_data_focus = 0  # 0=Close, 1=Delete Game
         self.home_focus_zone = "games"  # "games" | "top" | "dock"
         self.top_focus_idx = 3  # 0=Account, 1=Settings, 2=Friends, 3=Shop
 
@@ -2950,6 +2952,99 @@ class FlipXApp:
         w = tw + 22
         return pygame.Rect(NATIVE_W - 10 - w, 23, w, 28)
 
+    def _game_data_btn_rect(self, dock_top: int) -> pygame.Rect:
+        if NATIVE_W <= 640:
+            return pygame.Rect(184, dock_top + 2, 34, 34)
+        return pygame.Rect(380, dock_top + 2, 44, 44)
+
+    def _game_data_modal_rects(self) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect]:
+        if NATIVE_W <= 640:
+            box = pygame.Rect(110, 88, 420, 304)
+            del_r = pygame.Rect(box.x + 28, box.bottom - 56, 174, 38)
+            cls_r = pygame.Rect(box.right - 202, box.bottom - 56, 174, 38)
+            return box, del_r, cls_r
+        box = pygame.Rect(340, 146, 600, 428)
+        del_r = pygame.Rect(box.x + 42, box.bottom - 72, 246, 48)
+        cls_r = pygame.Rect(box.right - 288, box.bottom - 72, 246, 48)
+        return box, del_r, cls_r
+
+    def _draw_game_data_btn(self, surf: pygame.Surface, r: pygame.Rect, focused: bool = False) -> None:
+        _bg, panel, card, accent = self._theme_colors()
+        pygame.draw.rect(surf, card, r, border_radius=max(8, r.w // 4))
+        border_col = (255, 225, 100) if focused else accent
+        pygame.draw.rect(surf, border_col, r, 2 if focused else 1, border_radius=max(8, r.w // 4))
+        # Crisp document/data-management icon inside the button
+        pad_x = max(7, r.w // 4)
+        pad_y = max(6, r.h // 5)
+        doc_r = pygame.Rect(r.x + pad_x, r.y + pad_y, r.w - pad_x * 2, r.h - pad_y * 2)
+        pygame.draw.rect(surf, (230, 240, 255), doc_r, 2, border_radius=3)
+        line_w = max(2, r.h // 18)
+        for idx, frac in enumerate((0.30, 0.52, 0.74)):
+            ly = doc_r.y + int(doc_r.h * frac)
+            lx1 = doc_r.x + max(3, doc_r.w // 5)
+            lx2 = doc_r.right - max(3, doc_r.w // (5 if idx < 2 else 3))
+            pygame.draw.line(surf, (230, 240, 255), (lx1, ly), (lx2, ly), line_w)
+
+    def _draw_game_data_modal(self, surf: pygame.Surface) -> None:
+        if not getattr(self, "game_data_open", False) or not self.installed_games:
+            return
+        is_sm = NATIVE_W <= 640
+        dim = pygame.Surface((NATIVE_W, NATIVE_H), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 192))
+        surf.blit(dim, (0, 0))
+        _bg, panel, card, accent = self._theme_colors()
+        box, del_r, cls_r = self._game_data_modal_rects()
+        pygame.draw.rect(surf, panel, box, border_radius=14)
+        pygame.draw.rect(surf, accent, box, 2, border_radius=14)
+
+        hf = self.assets.font("FOT-KokinEdo Std EB.otf", 20 if is_sm else 28)
+        tf = self.assets.font("Roboto-Regular.ttf", 16 if is_sm else 22)
+        sf = self.assets.font("Roboto-Regular.ttf", 13 if is_sm else 17)
+        bf = self.assets.font("Roboto-Regular.ttf", 14 if is_sm else 18)
+
+        sel_game = self.installed_games[self.home_selected_idx]
+        title = str(sel_game.get("title", "Unknown"))
+        slug = _slugify(title)
+        size_str = format_size_mb(GAMES_DIR / slug, bool(sel_game.get("is_web")))
+        time_str = format_playtime(float(sel_game.get("time_played_sec", 0.0)))
+        prof = load_json(get_game_storage_profile_path(slug), {})
+        st_type = prof.get("storage_type") or ("web_storage" if sel_game.get("is_web") else "native_filesystem")
+        st_label = "web JSON" if st_type == "web_storage" else "local JSON"
+
+        self._blit_text_centered(surf, hf.render("Game Data Management", True, (255, 255, 255)), (box.centerx, box.y + (26 if is_sm else 38)))
+
+        info_r = pygame.Rect(box.x + (24 if is_sm else 36), box.y + (50 if is_sm else 72), box.w - (48 if is_sm else 72), box.h - (124 if is_sm else 168))
+        pygame.draw.rect(surf, card, info_r, border_radius=10)
+        pygame.draw.rect(surf, accent, info_r, 1, border_radius=10)
+
+        # Clean banner preview at top of info card
+        bn_ref = str(sel_game.get("thumb", "")).strip()
+        text_top = info_r.y + (16 if is_sm else 24)
+        if bn_ref:
+            bw = 180 if is_sm else 280
+            bh = 90 if is_sm else 140
+            bn_r = pygame.Rect(info_r.centerx - bw // 2, info_r.y + (12 if is_sm else 18), bw, bh)
+            bn_s = self.assets.load_thumb(bn_ref, (bw, bh))
+            surf.blit(bn_s, bn_r.topleft)
+            pygame.draw.rect(surf, accent, bn_r, 1, border_radius=6)
+            text_top = bn_r.bottom + (10 if is_sm else 14)
+
+        self._blit_text_centered(surf, tf.render(title[:28], True, (255, 255, 255)), (box.centerx, text_top + (8 if is_sm else 10)))
+        gap = 22 if is_sm else 28
+        self._blit_text_centered(surf, sf.render(f"Size: {size_str}", True, (225, 235, 248)), (box.centerx, text_top + (30 if is_sm else 42)))
+        self._blit_text_centered(surf, sf.render(f"Time Played: {time_str}", True, (225, 235, 248)), (box.centerx, text_top + (30 if is_sm else 42) + gap))
+        self._blit_text_centered(surf, sf.render(f"Storage: {st_label}", True, (145, 225, 185)), (box.centerx, text_top + (30 if is_sm else 42) + gap * 2))
+
+        del_foc = getattr(self, "game_data_focus", 0) == 1
+        cls_foc = getattr(self, "game_data_focus", 0) == 0
+        pygame.draw.rect(surf, (132, 38, 48), del_r, border_radius=9)
+        pygame.draw.rect(surf, (255, 225, 100) if del_foc else (232, 108, 118), del_r, 3 if del_foc else 1, border_radius=9)
+        self._blit_text_centered(surf, bf.render("Delete Game", True, (255, 255, 255)), del_r.center)
+
+        pygame.draw.rect(surf, (52, 66, 92), cls_r, border_radius=9)
+        pygame.draw.rect(surf, (255, 225, 100) if cls_foc else accent, cls_r, 3 if cls_foc else 1, border_radius=9)
+        self._blit_text_centered(surf, bf.render("Close", True, (255, 255, 255)), cls_r.center)
+
     def update_home(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         for tw in (
             self.home_topbar_y,
@@ -2964,6 +3059,50 @@ class FlipXApp:
             self.home_icon_scale,
         ):
             tw.update(dt)
+
+        if getattr(self, "game_data_open", False):
+            if not self.installed_games:
+                self.game_data_open = False
+                return
+            _box, del_r, cls_r = self._game_data_modal_rects()
+            for ev in events:
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_b):
+                        self.game_data_open = False
+                        return
+                    elif ev.key in (pygame.K_LEFT, pygame.K_a):
+                        self.game_data_focus = 1
+                    elif ev.key in (pygame.K_RIGHT, pygame.K_d):
+                        self.game_data_focus = 0
+                    elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        if self.game_data_focus == 1:
+                            self.game_data_open = False
+                            self._delete_selected_game(self.home_selected_idx)
+                        else:
+                            self.game_data_open = False
+                        return
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if del_r.collidepoint(mouse_pos):
+                        self.game_data_open = False
+                        self._delete_selected_game(self.home_selected_idx)
+                        return
+                    elif cls_r.collidepoint(mouse_pos) or not _box.collidepoint(mouse_pos):
+                        self.game_data_open = False
+                        return
+            acts = self.ctrl.poll_actions()
+            if "back" in acts:
+                self.game_data_open = False
+            elif "dpad_left" in acts:
+                self.game_data_focus = 1
+            elif "dpad_right" in acts:
+                self.game_data_focus = 0
+            elif "confirm" in acts:
+                if self.game_data_focus == 1:
+                    self.game_data_open = False
+                    self._delete_selected_game(self.home_selected_idx)
+                else:
+                    self.game_data_open = False
+            return
         self.home_anim_time += dt
         self.dock_target = 1.0 if self.dock_expanded else 0.0
         self.dock_anim += (self.dock_target - self.dock_anim) * min(1.0, dt * 12.0)
@@ -3070,6 +3209,10 @@ class FlipXApp:
                 if pygame.Rect(416, dock_top, 40, 38).collidepoint(mouse_pos):
                     self.enter_controller()
                     return
+                if self._game_data_btn_rect(dock_top).collidepoint(mouse_pos) and count > 0:
+                    self.game_data_open = True
+                    self.game_data_focus = 0
+                    return
                 # Bottom dock interactions
                 if mouse_pos[1] >= dock_top:
                     if not self.dock_expanded:
@@ -3095,9 +3238,6 @@ class FlipXApp:
                             sel_game = self.installed_games[self.home_selected_idx]
                             if pygame.Rect(466, dock_top, 132, 34).collidepoint(mouse_pos):
                                 self._launch_game(sel_game)
-                                return
-                            if pygame.Rect(246, dock_top + 124, 148, 26).collidepoint(mouse_pos):
-                                self._delete_selected_game(self.home_selected_idx)
                                 return
                             for slot in (1, 2, 3):
                                 sy = dock_top + 48 + (slot - 1) * 35
@@ -3171,7 +3311,8 @@ class FlipXApp:
                 elif self.dock_focus_idx in (1, 2, 3):
                     self._select_save_slot(sel_game.get("title", ""), self.dock_focus_idx)
                 elif self.dock_focus_idx == 4:
-                    self._delete_selected_game(self.home_selected_idx)
+                    self.game_data_open = True
+                    self.game_data_focus = 0
         elif self.home_focus_zone == "top":
             if "dpad_left" in acts:
                 if self.top_focus_idx == 5:
@@ -3469,6 +3610,10 @@ class FlipXApp:
 
         surf.blit(self.assets.img("BottomDockPanel.png"), (0, dock_top))
 
+        # Game Data Management button in left gap (symmetric to Controller button)
+        _gd_foc = bool(self.ctrl.active_device() and self.home_focus_zone == "dock" and self.dock_focus_idx == 4)
+        self._draw_game_data_btn(surf, self._game_data_btn_rect(dock_top), focused=_gd_foc)
+
         # Anchored controller graphic in empty space between Center & Right tabs
         ctrl_icon = self.assets.img("ControllerButton.png")
         surf.blit(ctrl_icon, (419, dock_top + 2))
@@ -3506,36 +3651,15 @@ class FlipXApp:
                     tag = f" ({cur_g})" if cur_g else " (Menu)"
                     self._blit_text_centered(surf, dock_s_font.render(f"* {fr.get('name', '')}{tag}"[:22], True, col), (111, fy))
 
-            # Center column: Storage size, time played, storage type, delete game
+            # Center column: Clean un-dimmed game banner (info & delete live in Game Data Management)
             if self.installed_games:
                 sel_game = self.installed_games[self.home_selected_idx]
-                slug = _slugify(sel_game.get("title", "game"))
-                size_str = format_size_mb(GAMES_DIR / slug, bool(sel_game.get("is_web")))
-                time_str = format_playtime(float(sel_game.get("time_played_sec", 0.0)))
-                prof = load_json(get_game_storage_profile_path(slug), {})
-                st_type = prof.get("storage_type") or ("web_storage" if sel_game.get("is_web") else "native_filesystem")
-                st_label = "web JSON" if st_type == "web_storage" else "local JSON"
                 _bn_ref = str(sel_game.get('thumb', '')).strip()
                 if _bn_ref:
-                    _bn_r = pygame.Rect(232, dock_top + 46, 176, 88)
+                    _bn_r = pygame.Rect(228, dock_top + 48, 184, 96)
                     _bn_s = self.assets.load_thumb(_bn_ref, (_bn_r.w, _bn_r.h))
                     surf.blit(_bn_s, _bn_r.topleft)
-                    _bn_scrim = getattr(self, '_dock_banner_scrim', None)
-                    if _bn_scrim is None or _bn_scrim.get_size() != (_bn_r.w, _bn_r.h):
-                        _bn_scrim = pygame.Surface((_bn_r.w, _bn_r.h), pygame.SRCALPHA)
-                        _bn_scrim.fill((8, 12, 22, 168))
-                        self._dock_banner_scrim = _bn_scrim
-                    surf.blit(_bn_scrim, _bn_r.topleft)
                     pygame.draw.rect(surf, (92, 124, 172), _bn_r, 1, border_radius=6)
-                self._blit_text_centered(surf, dock_s_font.render(f"Size: {size_str}", True, (225, 235, 248)), (320, dock_top + 58))
-                self._blit_text_centered(surf, dock_s_font.render(f"Time Played: {time_str}", True, (225, 235, 248)), (320, dock_top + 78))
-                self._blit_text_centered(surf, dock_s_font.render(f"Storage: {st_label}", True, (145, 225, 185)), (320, dock_top + 98))
-
-                del_rect = pygame.Rect(246, dock_top + 124, 148, 26)
-                pygame.draw.rect(surf, (115, 36, 44), del_rect, border_radius=6)
-                pygame.draw.rect(surf, (255, 225, 100) if (self.ctrl.active_device() and self.dock_focus_idx == 4) else (225, 95, 105), del_rect, 2 if (self.ctrl.active_device() and self.dock_focus_idx == 4) else 1, border_radius=6)
-                d_lbl = dock_s_font.render("Delete Game", True, (255, 255, 255))
-                self._blit_text_centered(surf, d_lbl, del_rect.center)
 
                 # Right column: 3 Save Files (start game is triggered from the top tab)
                 save_state = self._get_game_save_state(sel_game.get("title", ""))
@@ -3571,6 +3695,7 @@ class FlipXApp:
             uid_label = "Create your Account"
         uid_surf = uid_font.render(uid_label, True, (255, 255, 255))
         self._blit_text_centered(surf, uid_surf, (146, int(self.home_userid_y.value())))
+        self._draw_game_data_modal(surf)
 
 
 

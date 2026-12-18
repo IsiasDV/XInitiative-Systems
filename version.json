@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "flipx": {
-    "version": "2.0.8",
+    "version": "2.0.9",
     "file": "FlipX_Python.zip",
-    "sha256": "e81bc7123f0fe82952fa53667211536a8babd52dade5694ba7088f10b92b6471",
-    "size_bytes": 8194443
+    "sha256": "9022486f53d95ff5f3c7964faad3392711540a17295002338b21cbdedb553867",
+    "size_bytes": 8195655
   },
   "stationx": {
-    "version": "2.0.8",
+    "version": "2.0.9",
     "file": "StationX_Python.zip",
-    "sha256": "59d178aba7b5c02d1d41e44e3b6d80bb98c3a49a5bf1b83a039b8e043e8a193d",
-    "size_bytes": 14175394
+    "sha256": "bc0e19018a136667dcc4b26f08a0f78b37cefd51686a5c006ee7938b0d5bf5f6",
+    "size_bytes": 14176603
   },
-  "notes": "v2.0.8: Game icons display logos on Home, banners show in expanded bottom dock and Shop, and Shop adds a 3-slot Screenshots section with auto-sync."
+  "notes": "v2.0.9: Added Game Data Management button (left of center dock tab) and moved game info + Delete Game into its modal so the expanded bottom dock shows a clean, un-dimmed game banner."
 }
