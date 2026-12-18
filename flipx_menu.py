@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.4"
+APP_VERSION = "2.0.5"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -3153,13 +3153,15 @@ class FlipXApp:
         cur_t = self.sys_settings.get("theme", "classic")
         is_water = cur_t == "water"
         is_digital = cur_t == "digital"
-        rad = max(radius, min(rect.h // 2, 16)) if is_water else (4 if is_digital else radius)
+        rad = max(radius, min(rect.h // 2, 16)) if is_water else (4 if is_digital else (6 if cur_t == "arcade" else radius))
         pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
+        bcol = border_col
         if is_water and rect.w > 18 and rect.h > 14:
             # Zero-allocation bubble-esque top specular arc + droplet highlight
             gloss_col = (210, 252, 255) if is_foc else (142, 232, 252)
             pygame.draw.line(surf, gloss_col, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
             pygame.draw.circle(surf, (235, 255, 255), (rect.x + max(8, rad // 2 + 4), rect.y + 6), 2)
+            bcol = (155, 248, 255) if is_foc else (105, 224, 255)
         elif is_digital and rect.w > 20 and rect.h > 14:
             # Zero-allocation cyber HUD corner bracket ticks
             tk = min(10, rect.h // 3)
@@ -3168,7 +3170,27 @@ class FlipXApp:
             pygame.draw.line(surf, tc, (rect.x + 2, rect.y + 2), (rect.x + 2, rect.y + 2 + tk), 2)
             pygame.draw.line(surf, tc, (rect.right - 2 - tk, rect.bottom - 2), (rect.right - 2, rect.bottom - 2), 2)
             pygame.draw.line(surf, tc, (rect.right - 2, rect.bottom - 2 - tk), (rect.right - 2, rect.bottom - 2), 2)
-        bcol = ((155, 248, 255) if is_foc else (105, 224, 255)) if is_water else (((170, 128, 255) if is_foc else (64, 238, 255)) if is_digital else border_col)
+            bcol = (170, 128, 255) if is_foc else (64, 238, 255)
+        elif cur_t == "sunset" and rect.w > 20 and rect.h > 14:
+            # Zero-allocation warm horizon glow + apricot top rim
+            pygame.draw.line(surf, (255, 214, 146) if is_foc else (255, 152, 92), (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            pygame.draw.line(surf, (255, 198, 134), (rect.x + rad + 4, rect.y + 3), (rect.right - rad - 4, rect.y + 3), 1)
+            bcol = (255, 206, 128) if is_foc else (255, 148, 92)
+        elif cur_t == "mint" and rect.w > 18 and rect.h > 14:
+            # Zero-allocation frosted seafoam sheen + jade dew dot
+            pygame.draw.line(surf, (212, 255, 240) if is_foc else (126, 236, 204), (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 1)
+            pygame.draw.circle(surf, (200, 255, 236), (rect.right - max(8, rad), rect.y + 6), 2)
+            bcol = (182, 252, 228) if is_foc else (112, 228, 196)
+        elif cur_t == "arcade" and rect.w > 20 and rect.h > 14:
+            # Zero-allocation dual synthwave cyan/magenta stripes
+            pygame.draw.line(surf, (82, 242, 255), (rect.x + rad, rect.y + 2), (rect.right - rad, rect.y + 2), 2)
+            pygame.draw.line(surf, (238, 72, 218), (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            bcol = (255, 118, 240) if is_foc else (78, 236, 255)
+        elif cur_t == "dark_silver" and rect.w > 20 and rect.h > 14:
+            # Zero-allocation brushed chrome specular top & edge sheen
+            pygame.draw.line(surf, (242, 248, 255) if is_foc else (188, 198, 214), (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 1)
+            pygame.draw.line(surf, (132, 142, 160), (rect.x + rad + 6, rect.bottom - 3), (rect.right - rad - 6, rect.bottom - 3), 1)
+            bcol = (232, 240, 252) if is_foc else (168, 180, 198)
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:

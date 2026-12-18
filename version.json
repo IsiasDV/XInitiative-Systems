@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.4",
-    "sha256": "06a29c977e7e9916b1ba1c88a73490632fa498aaed52109549e4de6680c719d6",
-    "size_bytes": 6516147
+    "version": "2.0.5",
+    "sha256": "00799f28a918349148d072dfc2d7c3274ec10c693fda9cfba7af25db49c48ca6",
+    "size_bytes": 7835505
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.4",
-    "sha256": "e6a96e53c8ed1e48835b324a337216e53d79426fce635803658b24a2f1bc4fc7",
-    "size_bytes": 9439016
+    "version": "2.0.5",
+    "sha256": "84fe2e89aae8628bd433d5bbccfef7aaa4730da450759d6faef520063ee989c9",
+    "size_bytes": 13345350
   },
-  "notes": "v2.0.4: Fix Theme menu Close button click-through bug (ignore clicks on Close button or outside scroll clip_rect so scrolled-off Classic/top-row cards never activate); tighten 4 FlipX colorful theme subtitles so text fits cleanly inside cards; update boot auto-updater on both consoles to check online FIRST (GitHub Releases -> raw version.json -> server) before falling back to local files."
+  "notes": "v2.0.5: Upgrade all remaining Unique Themes to full dynamic themes with native-res static ThemeBg.png wallpapers and zero-allocation card accents \u2014 FlipX: Sunset, Mint, Arcade, Dark Silver (640x480); StationX: Obsidian Gold, Nordic Frost, Crimson, Pure Gold (1280x720 HQ)."
 }

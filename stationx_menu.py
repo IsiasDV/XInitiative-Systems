@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.0.4"
+APP_VERSION = "2.0.5"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3135,20 +3135,48 @@ class StationXApp:
         cur_t = self.sys_settings.get("theme", "classic")
         is_fire = cur_t == "fire"
         is_mech = cur_t == "mechanical"
-        rad = 6 if is_mech else radius
+        rad = 6 if is_mech else (4 if cur_t == "obsidian" else radius)
         pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
+        bcol = border_col
         if is_fire and rect.w > 24 and rect.h > 14:
             # Zero-allocation ember rim highlight + molten bottom flare line
             flare_col = (255, 224, 108) if is_foc else (255, 138, 42)
             pygame.draw.line(surf, flare_col, (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
             pygame.draw.line(surf, (255, 188, 86), (rect.x + rad + 6, rect.y + 3), (rect.right - rad - 6, rect.y + 3), 1)
+            bcol = (255, 216, 84) if is_foc else (255, 138, 42)
         elif is_mech and rect.w > 26 and rect.h > 18:
             # Zero-allocation brass rivet bolts + machined steel top sheen
             riv = (246, 206, 118) if is_foc else (206, 162, 82)
             pygame.draw.line(surf, (132, 142, 156), (rect.x + 12, rect.y + 3), (rect.right - 12, rect.y + 3), 1)
             for rx, ry in ((rect.x + 8, rect.y + 8), (rect.right - 9, rect.y + 8), (rect.x + 8, rect.bottom - 9), (rect.right - 9, rect.bottom - 9)):
                 pygame.draw.circle(surf, riv, (rx, ry), 2)
-        bcol = ((255, 216, 84) if is_foc else (255, 138, 42)) if is_fire else (((246, 208, 118) if is_foc else (198, 156, 82)) if is_mech else border_col)
+            bcol = (246, 208, 118) if is_foc else (198, 156, 82)
+        elif cur_t == "obsidian" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation kintsugi gold corner seam accents
+            gc = (252, 222, 132) if is_foc else (218, 178, 86)
+            pygame.draw.line(surf, gc, (rect.x + 3, rect.y + 10), (rect.x + 12, rect.y + 3), 1)
+            pygame.draw.line(surf, gc, (rect.right - 12, rect.bottom - 3), (rect.right - 3, rect.bottom - 10), 1)
+            bcol = (246, 214, 124) if is_foc else (192, 156, 78)
+        elif cur_t == "nordic" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation frost crystal top sheen + glacier corner ticks
+            ic = (232, 248, 255) if is_foc else (168, 214, 242)
+            pygame.draw.line(surf, ic, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
+            tk = min(8, rect.h // 4)
+            pygame.draw.line(surf, ic, (rect.x + 3, rect.y + 3), (rect.x + 3, rect.y + 3 + tk), 1)
+            pygame.draw.line(surf, ic, (rect.right - 4, rect.y + 3), (rect.right - 4, rect.y + 3 + tk), 1)
+            bcol = (224, 244, 255) if is_foc else (142, 196, 232)
+        elif cur_t == "crimson" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation ruby velvet bottom sheen + rose rim line
+            rc = (255, 142, 158) if is_foc else (214, 62, 86)
+            pygame.draw.line(surf, rc, (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            pygame.draw.line(surf, (238, 96, 118), (rect.x + rad + 8, rect.y + 3), (rect.right - rad - 8, rect.y + 3), 1)
+            bcol = (255, 156, 172) if is_foc else (206, 58, 82)
+        elif cur_t == "pure_gold" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation polished 24K double champagne bevel lines
+            pc = (255, 248, 192) if is_foc else (238, 196, 78)
+            pygame.draw.line(surf, pc, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
+            pygame.draw.line(surf, (212, 166, 48), (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            bcol = (255, 244, 178) if is_foc else (232, 188, 68)
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
