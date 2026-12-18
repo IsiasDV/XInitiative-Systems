@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.7",
+  "version": "1.9.75",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.7",
-    "sha256": "0054ecb482bee38ac8dfb25c0c2daba6b2a508f29829e8ded5401c281fa657ea",
-    "size_bytes": 4669975
+    "version": "1.9.75",
+    "sha256": "0f938d086e61ffe806b6a19d71c16409c839841bdbe8a1a640f0872367ee399c",
+    "size_bytes": 4669896
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.7",
-    "sha256": "38324e1f8b7297d94bcb1cce17d8873d7824e2537a895f3fa06cb4d45f900480",
-    "size_bytes": 5488057
+    "version": "1.9.75",
+    "sha256": "22fc0157289401aeeac857257e15c7dcdce3fab5331aa11cf9acb4335f4a8553",
+    "size_bytes": 5487979
   },
-  "notes": "v1.9.7: Replaced mock cards & green mock button with game preview (thumbnail + title + info), 2-button footer (Pay Online / Cancel), QR code on StationX only."
+  "notes": "v1.9.75: Fixed Pay Online / Cancel checkout button focus, hover, keyboard/controller selection, and live config check on both systems."
 }
