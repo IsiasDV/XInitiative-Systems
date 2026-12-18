@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.90",
+  "version": "1.9.91",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.90",
-    "sha256": "209acec4b809899376eed80a5ac450be0200afeb112589c7e5a02f789cb913a3",
-    "size_bytes": 4671440
+    "version": "1.9.91",
+    "sha256": "9ef9c837443af9edadb4a33d699aa3d3a36592cf03d8fa521e78a988639536a9",
+    "size_bytes": 4671660
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.90",
-    "sha256": "57edda1c26e5dcf6d9219a7cdee3375848f14acac9ba3642f5f657c4af79b091",
-    "size_bytes": 5489524
+    "version": "1.9.91",
+    "sha256": "dc131a3e8e6bfb2c1580c22e4d37794975845d233d56da42272e48919e752894",
+    "size_bytes": 5489744
   },
-  "notes": "v1.9.90: Fixed invisible OSK hidden behind WebView2 fullscreen=True by switching checkout to borderless screen-sized window, enforcing HWND_TOPMOST + SW_SHOWNOACTIVATE periodically, and adding 0.35s launch debounce to prevent stray '1' presses."
+  "notes": "v1.9.91: Fixed invisible OSK caused by inheriting SDL_VIDEODRIVER=dummy from --checkout-window, added D-pad buttons + left-stick OSK navigation, and removed deprecated joy.init() warnings."
 }
