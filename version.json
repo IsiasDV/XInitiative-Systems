@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.96",
+  "version": "1.9.97",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.96",
-    "sha256": "3c989c8f5436a9534d9d3101f56e4fa6b90ac6225c6c91d73431a413bd6f4fdf",
-    "size_bytes": 5230267
+    "version": "1.9.97",
+    "sha256": "d6642ea70340ffcc3b4ffbc0d62913c5563e5aab4803aa70fa0e2bab914c49c1",
+    "size_bytes": 5231596
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.96",
-    "sha256": "4524504bb7b390a0952ce5d0011ec3a108af3f0ff54f6a9b54b005b8a315b7c5",
-    "size_bytes": 6869678
+    "version": "1.9.97",
+    "sha256": "d7c8f6bf134ead84c6b95ff806e7a3d2aa6a408bdec286bd0b499dc27f8039ec",
+    "size_bytes": 6871020
   },
-  "notes": "v1.9.96: Center OSK at bottom middle on both FlipX and StationX; replace per-frame animated theme backgrounds with cached high-quality static ThemeBg.png wallpapers + zero-allocation bubble/ember button accents; fix Water/Fire showing as 'Classic' in Settings; fix controller object repr in Settings footer."
+  "notes": "v1.9.97: Launch Stripe checkout and OSK silently with zero black terminal window (CREATE_NO_WINDOW + pythonw.exe when available) while logging errors and tracebacks to logs/checkout.log and logs/osk.log; added Launch_FlipX.pyw and Launch_StationX.pyw silent boot launchers logging to logs/system.log."
 }

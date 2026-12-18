@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.96"
+APP_VERSION = "1.9.97"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -4157,8 +4157,8 @@ class FlipXApp:
 
         def _launch_win(url: str) -> None:
             try:
-                cmd = [sys.executable, str(Path(__file__).resolve()), "--checkout-window", url, "--title", f"Checkout - {title}"]
-                proc = subprocess.Popen(cmd, cwd=str(BASE_DIR))
+                cmd = [_silent_python_exe(), str(Path(__file__).resolve()), "--checkout-window", url, "--title", f"Checkout - {title}"]
+                proc = subprocess.Popen(cmd, **_silent_popen_kwargs("checkout.log"))
                 proc.wait()
             except Exception:
                 import webbrowser
@@ -8312,13 +8312,12 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                         _target_hwnd = 0
                 _env = os.environ.copy()
                 _env.pop("SDL_VIDEODRIVER", None)
-                _cmd = [sys.executable, str(Path(__file__).resolve()), "--osk-overlay"]
+                _cmd = [_silent_python_exe(), str(Path(__file__).resolve()), "--osk-overlay"]
                 if _target_hwnd:
                     _cmd += ["--target-hwnd", str(_target_hwnd)]
                 state["osk_proc"] = subprocess.Popen(
                     _cmd,
-                    cwd=str(BASE_DIR),
-                    env=_env,
+                    **_silent_popen_kwargs("osk.log", env=_env),
                 )
             except Exception:
                 pass
@@ -8507,6 +8506,73 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                 pass
 
 
+
+def _silent_python_exe() -> str:
+    """Prefer pythonw.exe on Windows so child/boot windows open with zero console flash."""
+    if platform.system() == "Windows":
+        try:
+            cand = Path(sys.executable).with_name("pythonw.exe")
+            if cand.exists():
+                return str(cand)
+        except Exception:
+            pass
+    return sys.executable
+
+
+def _silent_popen_kwargs(log_name: str, env: dict[str, str] | None = None) -> dict[str, Any]:
+    """Build subprocess.Popen kwargs that hide the console window on Windows while logging output."""
+    kw: dict[str, Any] = {"cwd": str(BASE_DIR)}
+    if env is not None:
+        kw["env"] = env
+    if platform.system() == "Windows":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0  # SW_HIDE
+        kw["startupinfo"] = si
+    try:
+        log_dir = BASE_DIR / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        fh = (log_dir / log_name).open("a", encoding="utf-8", buffering=1)
+        fh.write(f"\n--- Launch {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n")
+        kw["stdout"] = fh
+        kw["stderr"] = fh
+    except Exception:
+        kw["stdout"] = subprocess.DEVNULL
+        kw["stderr"] = subprocess.DEVNULL
+    return kw
+
+
+def _setup_silent_logging(log_name: str) -> None:
+    """Redirect stdout/stderr + unhandled tracebacks to logs/<log_name> when headless/pythonw."""
+    try:
+        log_dir = BASE_DIR / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / log_name
+        fh = log_path.open("a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = fh
+        if sys.stderr is None:
+            sys.stderr = fh
+        elif log_name in ("checkout.log", "osk.log"):
+            sys.stdout = fh
+            sys.stderr = fh
+
+        def _hook(exc_type, exc_val, exc_tb):
+            try:
+                import traceback
+                ts = time.strftime("%Y-%m-%d %H:%M:%S")
+                with log_path.open("a", encoding="utf-8") as ef:
+                    ef.write(f"\n[{ts}] UNHANDLED {exc_type.__name__}: {exc_val}\n")
+                    traceback.print_exception(exc_type, exc_val, exc_tb, file=ef)
+            except Exception:
+                pass
+
+        sys.excepthook = _hook
+    except Exception:
+        pass
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--web-window", default="")
@@ -8520,12 +8586,16 @@ def main() -> None:
     args, _ = parser.parse_known_args()
 
     if args.osk_overlay:
+        _setup_silent_logging("osk.log")
         run_osk_overlay(args.target_hwnd)
     elif args.checkout_window:
+        _setup_silent_logging("checkout.log")
         run_checkout_window(args.checkout_window, args.title)
     elif args.web_window:
+        _setup_silent_logging("system.log")
         run_web_window(args.web_window, args.title, args.save_file, args.storage_profile, args.social_context)
     else:
+        _setup_silent_logging("system.log")
         ensure_local_server_running()
         FlipXApp().run()
 
