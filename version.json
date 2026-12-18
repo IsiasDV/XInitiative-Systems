@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.5",
+  "version": "1.9.6",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.5",
-    "sha256": "8df39088d10139786351b9d74c90afe1cb8d2945218624acf82b39e6e46ed588",
-    "size_bytes": 4665976
+    "version": "1.9.6",
+    "sha256": "d0379566b2e67af66ea5ed5989eef41efa9a98ad9d1dfa7932e3ff323b3050bb",
+    "size_bytes": 4670051
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.5",
-    "sha256": "715c61be0aec0aa4b233a00849c895d692758cf17da4199775a20a9d4c1ca49d",
-    "size_bytes": 5484093
+    "version": "1.9.6",
+    "sha256": "6627d6f41b05cf3e33abbe4b3a2d6c41d9b5f1d67beb010134335009e7ad8dc7",
+    "size_bytes": 5488133
   },
-  "notes": "v1.9.5: Detect outdated/offline local server on :8787 instead of silently falling back to offline mock; clean checkout modal glyphs."
+  "notes": "v1.9.6: Redesigned Checkout modal with QR code, Pay Online (Y) button opening native-resolution pywebview window with controller nav & on-screen keyboard, and live auto-unlock polling."
 }
