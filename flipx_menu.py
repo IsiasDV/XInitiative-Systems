@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -6065,24 +6065,89 @@ class FlipXApp:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_data_close.rect.inflate(8, 8), 3, border_radius=12)
 
     # -----------------------------------------------------------------------
-    # THEME Scene (Classic / Darker / Brighter / Sleek / Stylish / Emptiness)
+    # THEME Scene (Row-Based Category Menu, 6 Themes Per Row)
     # -----------------------------------------------------------------------
+    _THEME_PER_ROW = 6
+    _THEME_ROWS = [
+        ("Xinitiative Themes", [
+            ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
+            ("dark", "Darker", "Obsidian", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
+            ("bright", "Brighter", "Silver Frost", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
+            ("sleek", "Sleek", "Deep Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
+            ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
+            ("emptiness", "Emptiness", "Magenta", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
+        ]),
+        ("Unique Themes", [
+            ("sunset", "Sunset", "Coral & Plum", (196, 78, 56), (48, 18, 36), (255, 198, 118)),
+            ("mint", "Mint", "Seafoam", (42, 148, 128), (14, 42, 40), (168, 244, 224)),
+            ("arcade", "Arcade", "Neon Cyber", (168, 38, 186), (20, 12, 48), (72, 238, 255)),
+            ("dark_silver", "Dark Silver", "Dark Chrome", (118, 126, 140), (16, 18, 24), (222, 230, 242)),
+            ("water", "Water", "Aqua Bubble", (32, 188, 242), (8, 54, 96), (156, 244, 255)),
+            ("digital", "Digital", "Cyber Grid", (64, 232, 255), (10, 18, 42), (168, 92, 255)),
+        ]),
+    ]
+
+    def _theme_flat_specs(self) -> list[tuple]:
+        out: list[tuple] = []
+        for _cat, items in self._THEME_ROWS:
+            out.extend(items)
+        return out
+
+    def _theme_row_panel_rect(self, row: int, scroll_y: float | None = None) -> pygame.Rect:
+        sy = self.theme_scroll_y if scroll_y is None else scroll_y
+        pw, ph, gap_y = 616, 164, 12
+        px = (NATIVE_W - pw) // 2
+        py = int(112 + row * (ph + gap_y) - sy)
+        return pygame.Rect(px, py, pw, ph)
+
+    def _get_theme_row_panel_surf(self, size: tuple[int, int], brd_col: tuple[int, int, int]) -> pygame.Surface:
+        cache_key = (size, brd_col)
+        cached = getattr(self, "_theme_row_panel_cache", None)
+        if cached is not None and cached[0] == cache_key:
+            return cached[1]
+        s = pygame.Surface(size, pygame.SRCALPHA)
+        pygame.draw.rect(s, (10, 14, 24, 118), s.get_rect(), border_radius=14)
+        pygame.draw.rect(s, (brd_col[0], brd_col[1], brd_col[2], 95), s.get_rect(), 1, border_radius=14)
+        self._theme_row_panel_cache = (cache_key, s)
+        return s
+
     def enter_theme(self) -> None:
         self.play_sfx("next")
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 10, 2)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "sunset": 6, "mint": 7, "arcade": 8, "dark_silver": 9, "water": 10, "digital": 11}.get(cur, 0)
+        keys = [s[0] for s in self._theme_flat_specs()]
+        self.theme_focus_idx = keys.index(cur) if cur in keys else 0
         self.theme_close_focused = False
+        self.theme_scroll_y = 0.0
+        self._theme_row_panel_cache = None
 
-    def _theme_card_rect(self, i: int) -> pygame.Rect:
-        # Symmetrical 6x2 grid (12 themes)
-        cw, ch, gap = 96, 138, 6
-        col = i % 6
-        row = i // 6
-        cx = 17 + col * (cw + gap)
-        cy = 128 + row * 156
+    def _theme_card_rect(self, i: int, scroll_y: float | None = None) -> pygame.Rect:
+        cw, ch, gap = 94, 132, 6
+        col = i % self._THEME_PER_ROW
+        row = i // self._THEME_PER_ROW
+        pr = self._theme_row_panel_rect(row, scroll_y=scroll_y)
+        cx = pr.x + 11 + col * (cw + gap)
+        cy = pr.y + 24
         return pygame.Rect(cx, cy, cw, ch)
+
+    def _ensure_theme_row_visible(self) -> None:
+        num_rows = len(self._THEME_ROWS)
+        ph, gap_y = 164, 12
+        content_h = num_rows * ph + max(0, num_rows - 1) * gap_y
+        view_h = NATIVE_H - 112 - 16
+        max_scroll = max(0.0, float(content_h - view_h))
+        if max_scroll <= 0.0:
+            self.theme_scroll_y = 0.0
+            return
+        row = self.theme_focus_idx // self._THEME_PER_ROW
+        row_top = row * (ph + gap_y)
+        row_bot = row_top + ph
+        if row_top < self.theme_scroll_y:
+            self.theme_scroll_y = float(row_top)
+        elif row_bot > self.theme_scroll_y + view_h:
+            self.theme_scroll_y = float(row_bot - view_h)
+        self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y))
 
     def _apply_theme(self, theme_key: str) -> None:
         self.play_sfx("press")
@@ -6090,26 +6155,16 @@ class FlipXApp:
         save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
         self.assets.set_theme(theme_key)
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 10, 2)
-        names = {
-            "classic": "Classic",
-            "dark": "Darker",
-            "bright": "Brighter",
-            "sleek": "Sleek",
-            "stylish": "Stylish",
-            "emptiness": "Emptiness",
-            "sunset": "Sunset",
-            "mint": "Mint",
-            "arcade": "Arcade",
-            "dark_silver": "Dark Silver",
-            "water": "Water",
-            "digital": "Digital",
-        }
+        self._theme_row_panel_cache = None
+        names = {s[0]: s[1] for s in self._theme_flat_specs()}
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water", "digital")
+        specs = self._theme_flat_specs()
+        keys = [s[0] for s in specs]
         total = len(keys)
+        per_row = self._THEME_PER_ROW
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -6121,25 +6176,38 @@ class FlipXApp:
                 elif ev.key == pygame.K_LEFT:
                     self.theme_close_focused = False
                     self.theme_focus_idx = (self.theme_focus_idx - 1) % total
+                    self._ensure_theme_row_visible()
                 elif ev.key == pygame.K_RIGHT:
                     self.theme_close_focused = False
                     self.theme_focus_idx = (self.theme_focus_idx + 1) % total
+                    self._ensure_theme_row_visible()
                 elif ev.key == pygame.K_UP:
-                    if not self.theme_close_focused and self.theme_focus_idx >= 6:
-                        self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
+                    if not self.theme_close_focused and self.theme_focus_idx >= per_row:
+                        self.theme_focus_idx -= per_row
+                        self._ensure_theme_row_visible()
                     else:
                         self.theme_close_focused = True
                 elif ev.key == pygame.K_DOWN:
                     if self.theme_close_focused:
                         self.theme_close_focused = False
-                    elif self.theme_focus_idx < 6:
-                        self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
+                        self._ensure_theme_row_visible()
+                    elif self.theme_focus_idx + per_row < total:
+                        self.theme_focus_idx += per_row
+                        self._ensure_theme_row_visible()
+                    elif self.theme_focus_idx // per_row < (total - 1) // per_row:
+                        self.theme_focus_idx = total - 1
+                        self._ensure_theme_row_visible()
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.theme_close_focused:
                         self.enter_settings()
                         return
                     self._apply_theme(keys[self.theme_focus_idx])
                     return
+            elif ev.type == pygame.MOUSEWHEEL and len(self._THEME_ROWS) > 2:
+                ph, gap_y = 164, 12
+                content_h = len(self._THEME_ROWS) * ph + max(0, len(self._THEME_ROWS) - 1) * gap_y
+                max_scroll = max(0.0, float(content_h - (NATIVE_H - 112 - 16)))
+                self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y - ev.y * 36.0))
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 for i, tk in enumerate(keys):
                     if self._theme_card_rect(i).collidepoint(mouse_pos):
@@ -6158,22 +6226,30 @@ class FlipXApp:
         if self.theme_close_focused:
             if "dpad_down" in acts:
                 self.theme_close_focused = False
+                self._ensure_theme_row_visible()
             elif "confirm" in acts:
                 self.enter_settings()
                 return
         else:
             if "dpad_up" in acts:
-                if self.theme_focus_idx >= 6:
-                    self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
+                if self.theme_focus_idx >= per_row:
+                    self.theme_focus_idx -= per_row
+                    self._ensure_theme_row_visible()
                 else:
                     self.theme_close_focused = True
             elif "dpad_down" in acts:
-                if self.theme_focus_idx < 6:
-                    self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
+                if self.theme_focus_idx + per_row < total:
+                    self.theme_focus_idx += per_row
+                    self._ensure_theme_row_visible()
+                elif self.theme_focus_idx // per_row < (total - 1) // per_row:
+                    self.theme_focus_idx = total - 1
+                    self._ensure_theme_row_visible()
             elif "dpad_left" in acts:
                 self.theme_focus_idx = (self.theme_focus_idx - 1) % total
+                self._ensure_theme_row_visible()
             elif "dpad_right" in acts:
                 self.theme_focus_idx = (self.theme_focus_idx + 1) % total
+                self._ensure_theme_row_visible()
             elif "confirm" in acts:
                 self._apply_theme(keys[self.theme_focus_idx])
                 return
@@ -6182,53 +6258,57 @@ class FlipXApp:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
         self._draw_theme_bg(surf)
         h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 22)
+        cat_font = self.assets.font("Roboto-Regular.ttf", 11)
         b_font = self.assets.font("Roboto-Regular.ttf", 12)
         s_font = self.assets.font("Roboto-Regular.ttf", 10)
 
-        surf.blit(self.assets.img("SettingsButton.png"), (NATIVE_W // 2 - 30, 14))
-        self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 88))
+        surf.blit(self.assets.img("SettingsButton.png"), (NATIVE_W // 2 - 30, 12))
+        self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 82))
 
         active_theme = str(self.sys_settings.get("theme", "classic"))
-        specs = [
-            ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
-            ("dark", "Darker", "Obsidian", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
-            ("bright", "Brighter", "Silver Frost", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
-            ("sleek", "Sleek", "Deep Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
-            ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
-            ("emptiness", "Emptiness", "Magenta", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
-            ("sunset", "Sunset", "Coral & Plum", (196, 78, 56), (48, 18, 36), (255, 198, 118)),
-            ("mint", "Mint", "Seafoam", (42, 148, 128), (14, 42, 40), (168, 244, 224)),
-            ("arcade", "Arcade", "Neon Cyber", (168, 38, 186), (20, 12, 48), (72, 238, 255)),
-            ("dark_silver", "Dark Silver", "Dark Chrome", (118, 126, 140), (16, 18, 24), (222, 230, 242)),
-            ("water", "Water", "Aqua Bubble", (32, 188, 242), (8, 54, 96), (156, 244, 255)),
-            ("digital", "Digital", "Cyber Grid", (64, 232, 255), (10, 18, 42), (168, 92, 255)),
-        ]
-        for i, (tkey, title, sub, p_top, p_bot, p_acc) in enumerate(specs):
-            r = self._theme_card_rect(i)
-            is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
-            is_act = active_theme == tkey
-            self._draw_themed_card(
-                surf,
-                r,
-                sel_col if is_foc else card_col,
-                (110, 215, 255) if is_act else brd_col,
-                3 if is_foc else (2 if is_act else 1),
-                12 if tkey == "water" else 10,
-                is_foc=is_foc,
-            )
+        idx_offset = 0
+        clip_rect = pygame.Rect(0, 106, NATIVE_W, NATIVE_H - 106)
+        old_clip = surf.get_clip()
+        surf.set_clip(clip_rect)
+        for row_idx, (cat_label, row_items) in enumerate(self._THEME_ROWS):
+            pr = self._theme_row_panel_rect(row_idx)
+            if pr.bottom >= clip_rect.top and pr.top <= clip_rect.bottom:
+                panel_surf = self._get_theme_row_panel_surf((pr.w, pr.h), brd_col)
+                surf.blit(panel_surf, pr.topleft)
+                lbl_s = cat_font.render(cat_label, True, (215, 228, 246))
+                surf.blit(lbl_s, (pr.x + 14, pr.y + 6))
 
-            prev = pygame.Rect(r.x + 8, r.y + 12, r.w - 16, 46)
-            pygame.draw.rect(surf, p_bot, prev, border_radius=8 if tkey == "water" else 6)
-            pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 13), border_radius=8 if tkey == "water" else 6)
-            pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 18, prev.w - 10, 9), border_radius=4 if tkey == "water" else 3)
-            pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 31, (prev.w - 14) // 2, 9), border_radius=4 if tkey == "water" else 3)
-            pygame.draw.rect(surf, p_top, (prev.x + 9 + (prev.w - 14) // 2, prev.y + 31, (prev.w - 14) // 2, 9), border_radius=4 if tkey == "water" else 3)
+            for col_idx, (tkey, title, sub, p_top, p_bot, p_acc) in enumerate(row_items):
+                i = idx_offset + col_idx
+                r = self._theme_card_rect(i)
+                if r.bottom < clip_rect.top or r.top > clip_rect.bottom:
+                    continue
+                is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
+                is_act = active_theme == tkey
+                self._draw_themed_card(
+                    surf,
+                    r,
+                    sel_col if is_foc else card_col,
+                    (110, 215, 255) if is_act else brd_col,
+                    3 if is_foc else (2 if is_act else 1),
+                    12 if tkey == "water" else 10,
+                    is_foc=is_foc,
+                )
 
-            self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 78))
-            self._blit_text_centered(surf, s_font.render(sub, True, (195, 210, 230)), (r.centerx, r.y + 96))
-            badge = "ACTIVE" if is_act else "Select"
-            b_col = (120, 245, 175) if is_act else (200, 215, 235)
-            self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 118))
+                prev = pygame.Rect(r.x + 8, r.y + 10, r.w - 16, 42)
+                pygame.draw.rect(surf, p_bot, prev, border_radius=8 if tkey == "water" else 6)
+                pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 12), border_radius=8 if tkey == "water" else 6)
+                pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 16, prev.w - 10, 8), border_radius=4 if tkey == "water" else 3)
+                pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 28, (prev.w - 14) // 2, 8), border_radius=4 if tkey == "water" else 3)
+                pygame.draw.rect(surf, p_top, (prev.x + 9 + (prev.w - 14) // 2, prev.y + 28, (prev.w - 14) // 2, 8), border_radius=4 if tkey == "water" else 3)
+
+                self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 70))
+                self._blit_text_centered(surf, s_font.render(sub, True, (195, 210, 230)), (r.centerx, r.y + 88))
+                badge = "ACTIVE" if is_act else "Select"
+                b_col = (120, 245, 175) if is_act else (200, 215, 235)
+                self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 112))
+            idx_offset += len(row_items)
+        surf.set_clip(old_clip)
 
         self.btn_theme_close.draw(surf)
         if self.ctrl.active_device() and self.theme_close_focused:

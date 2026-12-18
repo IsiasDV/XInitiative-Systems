@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -6051,24 +6051,89 @@ class StationXApp:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_data_close.rect.inflate(8, 8), 3, border_radius=12)
 
     # -----------------------------------------------------------------------
-    # THEME Scene (Classic / Darker / Brighter / Sleek / Stylish / Emptiness)
+    # THEME Scene (Row-Based Category Menu, 6 Themes Per Row)
     # -----------------------------------------------------------------------
+    _THEME_PER_ROW = 6
+    _THEME_ROWS = [
+        ("Xinitiative Themes", [
+            ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
+            ("dark", "Darker", "Obsidian Night", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
+            ("bright", "Brighter", "Frosted Silver", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
+            ("sleek", "Sleek", "Deep & Bright Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
+            ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
+            ("emptiness", "Emptiness", "Magenta & Black", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
+        ]),
+        ("Unique Themes", [
+            ("obsidian", "Obsidian Gold", "Charcoal & Gold", (108, 86, 46), (18, 18, 22), (242, 206, 122)),
+            ("nordic", "Nordic Frost", "Glacier & Ice", (78, 116, 152), (22, 34, 48), (214, 236, 252)),
+            ("crimson", "Crimson", "Velvet Ruby", (138, 24, 48), (32, 10, 16), (246, 118, 134)),
+            ("pure_gold", "Pure Gold", "Polished 24K", (236, 192, 68), (58, 42, 10), (255, 242, 168)),
+            ("fire", "Fire", "Molten Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
+            ("mechanical", "Mechanical", "Steel & Brass", (134, 142, 154), (26, 28, 34), (222, 178, 88)),
+        ]),
+    ]
+
+    def _theme_flat_specs(self) -> list[tuple]:
+        out: list[tuple] = []
+        for _cat, items in self._THEME_ROWS:
+            out.extend(items)
+        return out
+
+    def _theme_row_panel_rect(self, row: int, scroll_y: float | None = None) -> pygame.Rect:
+        sy = self.theme_scroll_y if scroll_y is None else scroll_y
+        pw, ph, gap_y = 1232, 250, 20
+        px = (NATIVE_W - pw) // 2
+        py = int(152 + row * (ph + gap_y) - sy)
+        return pygame.Rect(px, py, pw, ph)
+
+    def _get_theme_row_panel_surf(self, size: tuple[int, int], brd_col: tuple[int, int, int]) -> pygame.Surface:
+        cache_key = (size, brd_col)
+        cached = getattr(self, "_theme_row_panel_cache", None)
+        if cached is not None and cached[0] == cache_key:
+            return cached[1]
+        s = pygame.Surface(size, pygame.SRCALPHA)
+        pygame.draw.rect(s, (10, 14, 24, 122), s.get_rect(), border_radius=18)
+        pygame.draw.rect(s, (brd_col[0], brd_col[1], brd_col[2], 98), s.get_rect(), 2, border_radius=18)
+        self._theme_row_panel_cache = (cache_key, s)
+        return s
+
     def enter_theme(self) -> None:
         self.play_sfx("next")
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "obsidian": 6, "nordic": 7, "crimson": 8, "pure_gold": 9, "fire": 10, "mechanical": 11}.get(cur, 0)
+        keys = [s[0] for s in self._theme_flat_specs()]
+        self.theme_focus_idx = keys.index(cur) if cur in keys else 0
         self.theme_close_focused = False
+        self.theme_scroll_y = 0.0
+        self._theme_row_panel_cache = None
 
-    def _theme_card_rect(self, i: int) -> pygame.Rect:
-        # Symmetrical 6x2 grid (12 themes)
-        cw, ch, gap = 192, 210, 14
-        col = i % 6
-        row = i // 6
-        cx = 29 + col * (cw + gap)
-        cy = 176 + row * 238
+    def _theme_card_rect(self, i: int, scroll_y: float | None = None) -> pygame.Rect:
+        cw, ch, gap = 190, 202, 12
+        col = i % self._THEME_PER_ROW
+        row = i // self._THEME_PER_ROW
+        pr = self._theme_row_panel_rect(row, scroll_y=scroll_y)
+        cx = pr.x + 16 + col * (cw + gap)
+        cy = pr.y + 34
         return pygame.Rect(cx, cy, cw, ch)
+
+    def _ensure_theme_row_visible(self) -> None:
+        num_rows = len(self._THEME_ROWS)
+        ph, gap_y = 250, 20
+        content_h = num_rows * ph + max(0, num_rows - 1) * gap_y
+        view_h = NATIVE_H - 152 - 24
+        max_scroll = max(0.0, float(content_h - view_h))
+        if max_scroll <= 0.0:
+            self.theme_scroll_y = 0.0
+            return
+        row = self.theme_focus_idx // self._THEME_PER_ROW
+        row_top = row * (ph + gap_y)
+        row_bot = row_top + ph
+        if row_top < self.theme_scroll_y:
+            self.theme_scroll_y = float(row_top)
+        elif row_bot > self.theme_scroll_y + view_h:
+            self.theme_scroll_y = float(row_bot - view_h)
+        self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y))
 
     def _apply_theme(self, theme_key: str) -> None:
         self.play_sfx("press")
@@ -6076,26 +6141,16 @@ class StationXApp:
         save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
         self.assets.set_theme(theme_key)
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        names = {
-            "classic": "Classic",
-            "dark": "Darker",
-            "bright": "Brighter",
-            "sleek": "Sleek",
-            "stylish": "Stylish",
-            "emptiness": "Emptiness",
-            "obsidian": "Obsidian Gold",
-            "nordic": "Nordic Frost",
-            "crimson": "Crimson",
-            "pure_gold": "Pure Gold",
-            "fire": "Fire",
-            "mechanical": "Mechanical",
-        }
+        self._theme_row_panel_cache = None
+        names = {s[0]: s[1] for s in self._theme_flat_specs()}
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical")
+        specs = self._theme_flat_specs()
+        keys = [s[0] for s in specs]
         total = len(keys)
+        per_row = self._THEME_PER_ROW
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -6107,25 +6162,38 @@ class StationXApp:
                 elif ev.key == pygame.K_LEFT:
                     self.theme_close_focused = False
                     self.theme_focus_idx = (self.theme_focus_idx - 1) % total
+                    self._ensure_theme_row_visible()
                 elif ev.key == pygame.K_RIGHT:
                     self.theme_close_focused = False
                     self.theme_focus_idx = (self.theme_focus_idx + 1) % total
+                    self._ensure_theme_row_visible()
                 elif ev.key == pygame.K_UP:
-                    if not self.theme_close_focused and self.theme_focus_idx >= 6:
-                        self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
+                    if not self.theme_close_focused and self.theme_focus_idx >= per_row:
+                        self.theme_focus_idx -= per_row
+                        self._ensure_theme_row_visible()
                     else:
                         self.theme_close_focused = True
                 elif ev.key == pygame.K_DOWN:
                     if self.theme_close_focused:
                         self.theme_close_focused = False
-                    elif self.theme_focus_idx < 6:
-                        self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
+                        self._ensure_theme_row_visible()
+                    elif self.theme_focus_idx + per_row < total:
+                        self.theme_focus_idx += per_row
+                        self._ensure_theme_row_visible()
+                    elif self.theme_focus_idx // per_row < (total - 1) // per_row:
+                        self.theme_focus_idx = total - 1
+                        self._ensure_theme_row_visible()
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.theme_close_focused:
                         self.enter_settings()
                         return
                     self._apply_theme(keys[self.theme_focus_idx])
                     return
+            elif ev.type == pygame.MOUSEWHEEL and len(self._THEME_ROWS) > 2:
+                ph, gap_y = 250, 20
+                content_h = len(self._THEME_ROWS) * ph + max(0, len(self._THEME_ROWS) - 1) * gap_y
+                max_scroll = max(0.0, float(content_h - (NATIVE_H - 152 - 24)))
+                self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y - ev.y * 54.0))
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 for i, tk in enumerate(keys):
                     if self._theme_card_rect(i).collidepoint(mouse_pos):
@@ -6144,22 +6212,30 @@ class StationXApp:
         if self.theme_close_focused:
             if "dpad_down" in acts:
                 self.theme_close_focused = False
+                self._ensure_theme_row_visible()
             elif "confirm" in acts:
                 self.enter_settings()
                 return
         else:
             if "dpad_up" in acts:
-                if self.theme_focus_idx >= 6:
-                    self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
+                if self.theme_focus_idx >= per_row:
+                    self.theme_focus_idx -= per_row
+                    self._ensure_theme_row_visible()
                 else:
                     self.theme_close_focused = True
             elif "dpad_down" in acts:
-                if self.theme_focus_idx < 6:
-                    self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
+                if self.theme_focus_idx + per_row < total:
+                    self.theme_focus_idx += per_row
+                    self._ensure_theme_row_visible()
+                elif self.theme_focus_idx // per_row < (total - 1) // per_row:
+                    self.theme_focus_idx = total - 1
+                    self._ensure_theme_row_visible()
             elif "dpad_left" in acts:
                 self.theme_focus_idx = (self.theme_focus_idx - 1) % total
+                self._ensure_theme_row_visible()
             elif "dpad_right" in acts:
                 self.theme_focus_idx = (self.theme_focus_idx + 1) % total
+                self._ensure_theme_row_visible()
             elif "confirm" in acts:
                 self._apply_theme(keys[self.theme_focus_idx])
                 return
@@ -6168,54 +6244,58 @@ class StationXApp:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
         self._draw_theme_bg(surf)
         h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
-        b_font = self.assets.font("Roboto-Regular.ttf", 19)
-        s_font = self.assets.font("Roboto-Regular.ttf", 15)
+        cat_font = self.assets.font("Roboto-Regular.ttf", 15)
+        b_font = self.assets.font("Roboto-Regular.ttf", 18)
+        s_font = self.assets.font("Roboto-Regular.ttf", 14)
 
-        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (96, 96)), (NATIVE_W // 2 - 48, 12))
-        self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 126))
+        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (84, 84)), (NATIVE_W // 2 - 42, 10))
+        self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 114))
 
         active_theme = str(self.sys_settings.get("theme", "classic"))
-        specs = [
-            ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
-            ("dark", "Darker", "Obsidian Night", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
-            ("bright", "Brighter", "Frosted Silver", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
-            ("sleek", "Sleek", "Deep & Bright Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
-            ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
-            ("emptiness", "Emptiness", "Magenta & Black", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
-            ("obsidian", "Obsidian Gold", "Charcoal & Gold", (108, 86, 46), (18, 18, 22), (242, 206, 122)),
-            ("nordic", "Nordic Frost", "Glacier & Ice", (78, 116, 152), (22, 34, 48), (214, 236, 252)),
-            ("crimson", "Crimson", "Velvet Ruby", (138, 24, 48), (32, 10, 16), (246, 118, 134)),
-            ("pure_gold", "Pure Gold", "Polished 24K", (236, 192, 68), (58, 42, 10), (255, 242, 168)),
-            ("fire", "Fire", "Molten Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
-            ("mechanical", "Mechanical", "Steel & Brass", (134, 142, 154), (26, 28, 34), (222, 178, 88)),
-        ]
-        for i, (tkey, title, sub_txt, p_top, p_bot, p_acc) in enumerate(specs):
-            r_base = self._theme_card_rect(i)
-            is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
-            is_act = active_theme == tkey
-            r = self._anim_rect(f"thm_card_{i}", r_base, is_foc or r_base.collidepoint(self._last_mouse_pos))
-            self._draw_themed_card(
-                surf,
-                r,
-                sel_col if is_foc else card_col,
-                (110, 215, 255) if is_act else brd_col,
-                3 if is_foc else (2 if is_act else 1),
-                14,
-                is_foc=is_foc,
-            )
+        idx_offset = 0
+        clip_rect = pygame.Rect(0, 144, NATIVE_W, NATIVE_H - 144)
+        old_clip = surf.get_clip()
+        surf.set_clip(clip_rect)
+        for row_idx, (cat_label, row_items) in enumerate(self._THEME_ROWS):
+            pr = self._theme_row_panel_rect(row_idx)
+            if pr.bottom >= clip_rect.top and pr.top <= clip_rect.bottom:
+                panel_surf = self._get_theme_row_panel_surf((pr.w, pr.h), brd_col)
+                surf.blit(panel_surf, pr.topleft)
+                lbl_s = cat_font.render(cat_label, True, (215, 228, 246))
+                surf.blit(lbl_s, (pr.x + 20, pr.y + 9))
 
-            prev = pygame.Rect(r.x + 18, r.y + 18, r.w - 36, 72)
-            pygame.draw.rect(surf, p_bot, prev, border_radius=8)
-            pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 20), border_radius=8)
-            pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 28, prev.w - 20, 14), border_radius=4)
-            pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 48, (prev.w - 28) // 2, 14), border_radius=4)
-            pygame.draw.rect(surf, p_top, (prev.x + 18 + (prev.w - 28) // 2, prev.y + 48, (prev.w - 28) // 2, 14), border_radius=4)
+            for col_idx, (tkey, title, sub_txt, p_top, p_bot, p_acc) in enumerate(row_items):
+                i = idx_offset + col_idx
+                r_base = self._theme_card_rect(i)
+                if r_base.bottom < clip_rect.top or r_base.top > clip_rect.bottom:
+                    continue
+                is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
+                is_act = active_theme == tkey
+                r = self._anim_rect(f"thm_card_{i}", r_base, is_foc or r_base.collidepoint(self._last_mouse_pos))
+                self._draw_themed_card(
+                    surf,
+                    r,
+                    sel_col if is_foc else card_col,
+                    (110, 215, 255) if is_act else brd_col,
+                    3 if is_foc else (2 if is_act else 1),
+                    14,
+                    is_foc=is_foc,
+                )
 
-            self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 122))
-            self._blit_text_centered(surf, s_font.render(sub_txt, True, (195, 210, 230)), (r.centerx, r.y + 150))
-            badge = "ACTIVE" if is_act else "Select"
-            b_col = (120, 245, 175) if is_act else (200, 215, 235)
-            self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 182))
+                prev = pygame.Rect(r.x + 16, r.y + 16, r.w - 32, 70)
+                pygame.draw.rect(surf, p_bot, prev, border_radius=8)
+                pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 19), border_radius=8)
+                pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 27, prev.w - 20, 14), border_radius=4)
+                pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 47, (prev.w - 28) // 2, 13), border_radius=4)
+                pygame.draw.rect(surf, p_top, (prev.x + 18 + (prev.w - 28) // 2, prev.y + 47, (prev.w - 28) // 2, 13), border_radius=4)
+
+                self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 114))
+                self._blit_text_centered(surf, s_font.render(sub_txt, True, (195, 210, 230)), (r.centerx, r.y + 142))
+                badge = "ACTIVE" if is_act else "Select"
+                b_col = (120, 245, 175) if is_act else (200, 215, 235)
+                self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 174))
+            idx_offset += len(row_items)
+        surf.set_clip(old_clip)
 
         self.btn_theme_close.draw(surf)
         if self.ctrl.active_device() and self.theme_close_focused:

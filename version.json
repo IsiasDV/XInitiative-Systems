@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.1",
-    "sha256": "56e43055b79f8d7f5641924cda0f77548464c1760f9e9d680be3a6879e48c1b4",
-    "size_bytes": 5773025
+    "version": "2.0.2",
+    "sha256": "872006dfa18556aef5397be440d068a2afeb7dd140dca65629a1f393eb450837",
+    "size_bytes": 5773768
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.1",
-    "sha256": "4720e0ca37fbdfdeca7a750348c1c352798f86aad83da76cafc8c41a29cf46d2",
-    "size_bytes": 8280851
+    "version": "2.0.2",
+    "sha256": "6434e279e2653aa8b96ff56656723b26be64ccba50791b5940ca306329faba7b",
+    "size_bytes": 8281605
   },
-  "notes": "v2.0.1: Add server_link.json / STRIPE_SERVER_URL relay routing so FlipX and StationX consoles route all /api/store/* Stripe Checkout and ownership requests directly to your main XInitiative server with zero secret key files distributed to end users. Includes server_link.example.json and preserves server_link.json across auto-updates."
+  "notes": "v2.0.2: Row-based System Theme menu on both FlipX and StationX (6 themes per row) with cached translucent rounded-rectangle row panels and category labels ('Xinitiative Themes', 'Unique Themes'), plus automatic vertical scrolling when additional rows (e.g. 'Colorful Themes') are added."
 }
