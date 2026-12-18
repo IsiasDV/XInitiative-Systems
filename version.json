@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "flipx": {
-    "filename": "FlipX_Python.zip",
-    "version": "2.0.7",
-    "sha256": "7126b42f37f51f8f495fc21c5f32c4dec330f5958f07cd8f3592a6e7bd372bda",
-    "size_bytes": 8193521
+    "version": "2.0.8",
+    "file": "FlipX_Python.zip",
+    "sha256": "e81bc7123f0fe82952fa53667211536a8babd52dade5694ba7088f10b92b6471",
+    "size_bytes": 8194443
   },
   "stationx": {
-    "filename": "StationX_Python.zip",
-    "version": "2.0.7",
-    "sha256": "ab775e0d79dc4bc113945b69b274961df86da95790900c854953781bcec9fbbd",
-    "size_bytes": 14174451
+    "version": "2.0.8",
+    "file": "StationX_Python.zip",
+    "sha256": "59d178aba7b5c02d1d41e44e3b6d80bb98c3a49a5bf1b83a039b8e043e8a193d",
+    "size_bytes": 14175394
   },
-  "notes": "v2.0.7: Add Rise of Lyric's new thumbnail and transparent, tight-cropped, evenly centered Endless Shot 2: Rise of Lyric logo (FlipX 512x256 RGBA / 640x320 thumb; StationX HQ 1024x512 RGBA / 1024x512 thumb), wired as bundled defaults in DEFAULT_HUB_SITES and scaled cleanly on the Home carousel."
+  "notes": "v2.0.8: Game icons display logos on Home, banners show in expanded bottom dock and Shop, and Shop adds a 3-slot Screenshots section with auto-sync."
 }

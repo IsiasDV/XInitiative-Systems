@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.7"
+APP_VERSION = "2.0.8"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -1358,6 +1358,7 @@ def _load_hub_registry() -> list[dict[str, Any]]:
             "thumb": str(raw.get("thumb", "")).strip(),
             "logo": str(raw.get("logo", "")).strip(),
             "version": str(raw.get("version", "")).strip(),
+            "screenshots": list(raw.get("screenshots", [])) if isinstance(raw.get("screenshots"), list) else [],
         })
     return merged
 
@@ -1491,6 +1492,23 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                                     entry["logo"] = str(lpath)
                             except Exception:
                                 pass
+                    if isinstance(gj.get("screenshots"), list):
+                        local_ss: list[str] = []
+                        for s_idx, s_raw in enumerate(gj["screenshots"][:4]):
+                            su = str(s_raw).strip()
+                            if su.startswith(("http://", "https://")):
+                                spath = SHOP_IMG_DIR / f"ss_{slug_id}_{s_idx}.png"
+                                try:
+                                    if _download_asset_if_changed(su, spath, timeout=6):
+                                        entry["_ss_updated"] = True
+                                    if spath.exists():
+                                        local_ss.append(str(spath))
+                                except Exception:
+                                    pass
+                            elif su:
+                                local_ss.append(su)
+                        if local_ss:
+                            entry["screenshots"] = local_ss
             except Exception:
                 pass
             try:
@@ -2013,6 +2031,30 @@ class Assets:
             return scaled
         except Exception:
             return None
+
+    def load_game_icon(self, game: dict[str, Any], size: tuple[int, int]) -> pygame.Surface:
+        """Return square game icon using the transparent logo on a sleek dark backing when available."""
+        logo_ref = str(game.get("logo", "")).strip()
+        if not logo_ref:
+            gid = _slugify(str(game.get("id") or game.get("title") or ""))
+            auto_logo = SHOP_IMG_DIR / f"logo_{gid}.png"
+            if auto_logo.exists():
+                logo_ref = str(auto_logo)
+        if logo_ref:
+            cache_key = f"__icon_logo__|{logo_ref}|{size[0]}x{size[1]}"
+            if cache_key in self._thumb_cache:
+                return self._thumb_cache[cache_key]
+            pad_w = max(8, int(size[0] * 0.90))
+            pad_h = max(8, int(size[1] * 0.86))
+            logo_s = self.load_logo(logo_ref, (pad_w, pad_h))
+            if logo_s is not None:
+                icon = pygame.Surface(size, pygame.SRCALPHA)
+                pygame.draw.rect(icon, (14, 18, 28, 255), icon.get_rect(), border_radius=max(6, size[0] // 10))
+                pygame.draw.rect(icon, (76, 98, 138, 160), icon.get_rect(), 2, border_radius=max(6, size[0] // 10))
+                icon.blit(logo_s, logo_s.get_rect(center=(size[0] // 2, size[1] // 2)))
+                self._thumb_cache[cache_key] = icon
+                return icon
+        return self.load_thumb(str(game.get("thumb", "")), size)
 
 
 
@@ -2692,7 +2734,7 @@ class FlipXApp:
                     if not match:
                         continue
                     changed = False
-                    for fld in ("title", "description", "url", "hub_url", "status", "meta", "thumb", "logo", "version", "latest_update"):
+                    for fld in ("title", "description", "url", "hub_url", "status", "meta", "thumb", "logo", "version", "latest_update", "screenshots"):
                         val = match.get(fld)
                         if val in (None, "", []):
                             continue
@@ -3363,7 +3405,7 @@ class FlipXApp:
                 is_sel = i == self.home_selected_idx
                 bob_y = int(math.sin(self.home_anim_time * 2.8) * 4) if is_sel else 0
                 gy = 165 + bob_y
-                thumb = self.assets.load_thumb(game.get("thumb", ""), (128, 128))
+                thumb = self.assets.load_game_icon(game, (128, 128))
                 ay = spin_base + (math.sin(self.home_anim_time * 2.1) * 14.0 if is_sel else 0.0)
                 tx = (math.cos(self.home_anim_time * 1.6) * 6.0 if is_sel else 0.0)
                 sc = scale_base * (1.06 if is_sel else 0.94)
@@ -3381,12 +3423,8 @@ class FlipXApp:
             surf.blit(box, (int(self.home_box_x.value()), int(self.home_box_y.value()) - 18))
 
             sel_game = self.installed_games[self.home_selected_idx]
-            _logo_s = self.assets.load_logo(str(sel_game.get("logo", "")), (240, 56))
-            if _logo_s is not None:
-                surf.blit(_logo_s, _logo_s.get_rect(center=(NATIVE_W // 2, dock_top - 26)))
-            else:
-                gt_surf = title_font.render(sel_game.get("title", "Unknown"), True, (245, 248, 255))
-                surf.blit(gt_surf, gt_surf.get_rect(center=(NATIVE_W // 2, dock_top - 22)))
+            gt_surf = title_font.render(sel_game.get("title", "Unknown"), True, (245, 248, 255))
+            surf.blit(gt_surf, gt_surf.get_rect(center=(NATIVE_W // 2, dock_top - 22)))
         elif hlay == "grid":
             g_font = self.assets.font("Roboto-Regular.ttf", 11)
             surf.set_clip(pygame.Rect(0, 158, NATIVE_W, 244))
@@ -3400,7 +3438,7 @@ class FlipXApp:
                 r = self._anim_rect(f"hg_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
                 pygame.draw.rect(surf, _hcard if is_sel else _hpanel, r, border_radius=12)
                 pygame.draw.rect(surf, (255, 225, 100) if is_sel else _hacc, r, 3 if is_sel else 1, border_radius=12)
-                thumb = self.assets.load_thumb(game.get("thumb", ""), (72, 72))
+                thumb = self.assets.load_game_icon(game, (72, 72))
                 surf.blit(thumb, thumb.get_rect(center=(r.centerx, r.y + 42)))
                 gname = str(game.get("title", "Unknown"))[:22]
                 self._blit_text_centered(surf, g_font.render(gname, True, (255, 255, 255)), (r.centerx, r.bottom - 14))
@@ -3416,7 +3454,7 @@ class FlipXApp:
                 r = self._anim_rect(f"hl_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
                 pygame.draw.rect(surf, _hcard if is_sel else _hpanel, r, border_radius=10)
                 pygame.draw.rect(surf, (255, 225, 100) if is_sel else _hacc, r, 3 if is_sel else 1, border_radius=10)
-                thumb = self.assets.load_thumb(game.get("thumb", ""), (40, 40))
+                thumb = self.assets.load_game_icon(game, (40, 40))
                 surf.blit(thumb, thumb.get_rect(midleft=(r.x + 12, r.centery)))
                 surf.blit(l_font.render(str(game.get("title", "Unknown")), True, (255, 255, 255)), (r.x + 64, r.y + 8))
                 plays = int(game.get("play_count", 0))
@@ -3477,6 +3515,18 @@ class FlipXApp:
                 prof = load_json(get_game_storage_profile_path(slug), {})
                 st_type = prof.get("storage_type") or ("web_storage" if sel_game.get("is_web") else "native_filesystem")
                 st_label = "web JSON" if st_type == "web_storage" else "local JSON"
+                _bn_ref = str(sel_game.get('thumb', '')).strip()
+                if _bn_ref:
+                    _bn_r = pygame.Rect(232, dock_top + 46, 176, 88)
+                    _bn_s = self.assets.load_thumb(_bn_ref, (_bn_r.w, _bn_r.h))
+                    surf.blit(_bn_s, _bn_r.topleft)
+                    _bn_scrim = getattr(self, '_dock_banner_scrim', None)
+                    if _bn_scrim is None or _bn_scrim.get_size() != (_bn_r.w, _bn_r.h):
+                        _bn_scrim = pygame.Surface((_bn_r.w, _bn_r.h), pygame.SRCALPHA)
+                        _bn_scrim.fill((8, 12, 22, 168))
+                        self._dock_banner_scrim = _bn_scrim
+                    surf.blit(_bn_scrim, _bn_r.topleft)
+                    pygame.draw.rect(surf, (92, 124, 172), _bn_r, 1, border_radius=6)
                 self._blit_text_centered(surf, dock_s_font.render(f"Size: {size_str}", True, (225, 235, 248)), (320, dock_top + 58))
                 self._blit_text_centered(surf, dock_s_font.render(f"Time Played: {time_str}", True, (225, 235, 248)), (320, dock_top + 78))
                 self._blit_text_centered(surf, dock_s_font.render(f"Storage: {st_label}", True, (145, 225, 185)), (320, dock_top + 98))
@@ -4735,7 +4785,7 @@ class FlipXApp:
 
         pad_x = 24 if is_sm else 34
         content_top = box.y + (72 if is_sm else 100)
-        content_h = dl_r.top - content_top - (22 if is_sm else 30)
+        content_h = dl_r.top - content_top - (96 if is_sm else 138)
         prev_r = pygame.Rect(box.x + pad_x, content_top, box.w - pad_x * 2, content_h)
         pygame.draw.rect(surf, card, prev_r, border_radius=12)
         pygame.draw.rect(surf, accent, prev_r, 1, border_radius=12)
@@ -4762,6 +4812,26 @@ class FlipXApp:
         meta_list = [str(m) for m in (item.get("meta") or []) if m]
         if meta_list and ty + sf.get_height() <= prev_r.bottom - 8:
             surf.blit(sf.render(" * ".join(meta_list[:3]), True, (165, 184, 214)), (tx, prev_r.bottom - sf.get_height() - 10))
+
+        # Screenshots section (3 uniform slots; ready for current & future games)
+        ss_gap = 8 if is_sm else 14
+        ss_h = 54 if is_sm else 86
+        ss_top = dl_r.top - ss_h - (10 if is_sm else 16)
+        ss_w = (prev_r.w - ss_gap * 2) // 3
+        ss_list = [str(s) for s in (item.get("screenshots") or []) if s]
+        ss_lbl = sf.render("Screenshots", True, (195, 212, 238))
+        if ss_top - ss_lbl.get_height() - 3 > prev_r.y + (90 if is_sm else 120):
+            surf.blit(ss_lbl, (prev_r.x, ss_top - ss_lbl.get_height() - 3))
+        for si in range(3):
+            sr = pygame.Rect(prev_r.x + si * (ss_w + ss_gap), ss_top, ss_w, ss_h)
+            if si < len(ss_list):
+                ss_surf = self.assets.load_thumb(ss_list[si], (sr.w, sr.h))
+                surf.blit(ss_surf, sr.topleft)
+                pygame.draw.rect(surf, accent, sr, 1, border_radius=6)
+            else:
+                pygame.draw.rect(surf, (18, 24, 38), sr, border_radius=6)
+                pygame.draw.rect(surf, (62, 78, 108), sr, 1, border_radius=6)
+                self._blit_text_centered(surf, sf.render(f"Screenshot {si + 1}", True, (120, 138, 168)), sr.center)
 
         # Side-by-side buttons: Blue Download | Red Cancel
         dl_foc = getattr(self, "shop_view_focus", "download") == "download"
