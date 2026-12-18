@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.85",
+  "version": "1.9.89",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.85",
-    "sha256": "bb12c56b6463386237154bc756244c8f637b62bb215d8e646598aeb81f3d7e20",
-    "size_bytes": 4670774
+    "version": "1.9.89",
+    "sha256": "b7d8ea69e1721b7318d47c53a21e71fc540a56d5f4709fd2a4815e78c1c05e60",
+    "size_bytes": 4671062
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.85",
-    "sha256": "55e6f85b3218849ab688f567d1c0029e7cdf064c71ac13f5b04d586a38c628ca",
-    "size_bytes": 5488861
+    "version": "1.9.89",
+    "sha256": "75fd70f7b0f98543c5ff345b9ed0a4207e2e07284bc6886a7509808d2ad6edfe",
+    "size_bytes": 5489149
   },
-  "notes": "v1.9.85: Fullscreen pywebview Stripe Checkout with OS-level left-stick mouse, A-button click, LB/RB scroll, and non-activating always-on-top pygame On-Screen Keyboard (SendInput)."
+  "notes": "v1.9.89: Auto-open pygame On-Screen Keyboard when pressing A over any text input box (IDC_IBEAM detection, works inside Stripe card iframes too)."
 }
