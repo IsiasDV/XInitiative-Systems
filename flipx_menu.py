@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.93"
+APP_VERSION = "1.9.94"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -7956,6 +7956,9 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
         os.environ.pop("SDL_VIDEODRIVER", None)
     if platform.system() == "Windows":
         os.environ["SDL_VIDEODRIVER"] = "windows"
+    # CRITICAL: OSK stays intentionally unfocused so Stripe keeps textbox focus;
+    # without this SDL2 env flag, pygame drops all joystick/D-pad events while unfocused!
+    os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
     os.environ.setdefault("SDL_VIDEO_WINDOW_POS", "center")
     pygame.init()
     pygame.joystick.init()
@@ -8090,6 +8093,7 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
     start_time = time.time()
     last_top_enforce = 0.0
     last_nav = 0.0
+    prev_joy_btn: dict[int, bool] = {}
     running = True
     while running:
         now = time.time()
@@ -8127,17 +8131,30 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
                         if not _emit_key(tok):
                             running = False
                         break
-            elif ev.type == pygame.JOYBUTTONDOWN:
-                if ev.button in (1, 3):  # B/Y closes OSK (after short debounce)
-                    if (time.time() - start_time) >= 0.35:
-                        running = False
-                elif ev.button == 0:  # A presses highlighted key (ignore stray held click on launch)
-                    if (time.time() - start_time) < 0.35:
-                        continue
+
+        # Poll gamepad directly (works even while OSK is unfocused so Stripe keeps textbox focus)
+        if joy:
+            def _osk_edge(bi: int) -> bool:
+                try:
+                    cur = bool(joy.get_numbuttons() > bi and joy.get_button(bi))
+                except Exception:
+                    cur = False
+                hit = cur and not prev_joy_btn.get(bi, False)
+                prev_joy_btn[bi] = cur
+                return hit
+
+            debounced = (now - start_time) >= 0.35
+            hit_a = _osk_edge(0)
+            hit_x = _osk_edge(2)
+            hit_y = _osk_edge(3)
+            if debounced:
+                if hit_y:  # Only Y closes OSK from controller (keeps textbox safely selected)
+                    running = False
+                elif hit_a:  # A presses highlighted key
                     tok = rows[sel_r][min(sel_c, len(rows[sel_r]) - 1)]
                     if not _emit_key(tok):
                         running = False
-                elif ev.button == 2:  # X backspace shortcut
+                elif hit_x:  # X backspace shortcut
                     _emit_key("BKSP")
 
         # D-pad (hat + buttons) AND left-stick navigation inside OSK
@@ -8184,7 +8201,7 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
 
         surf.fill((12, 16, 26))
         pygame.draw.rect(surf, (255, 216, 77), (0, 0, ow, oh), 3)
-        hint = font_h.render("D-Pad: Move  |  A: Type  |  X: Backspace  |  Y/B: Hide Keyboard  (Types straight into focused Stripe box)", True, (185, 200, 228))
+        hint = font_h.render("D-Pad: Move  |  A: Type  |  X: Backspace  |  Y: Hide Keyboard  (Types straight into focused Stripe box)", True, (185, 200, 228))
         surf.blit(hint, (10, 6))
         for ri, ci, r, tok in key_rects:
             is_sel = (ri == sel_r and ci == sel_c)
@@ -8252,6 +8269,7 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
     def _gamepad_loop() -> None:
         try:
             os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+            os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
             pygame.init()
             pygame.joystick.init()
         except Exception:
@@ -8268,25 +8286,26 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                     osk_running = bool(state.get("osk_proc") and state["osk_proc"].poll() is None)
                     ax = joy.get_axis(0) if joy.get_numaxes() > 0 else 0.0
                     ay = joy.get_axis(1) if joy.get_numaxes() > 1 else 0.0
-                    if not osk_running and (abs(ax) > 0.16 or abs(ay) > 0.16):
-                        _os_move_mouse_rel(ax * 14.0, ay * 14.0)
-                    # Right stick Y or LB/RB scroll
-                    ry = joy.get_axis(3) if joy.get_numaxes() > 3 else 0.0
-                    if abs(ry) > 0.25:
-                        _os_mouse_scroll(int(-ry * 40))
-                    if joy.get_numbuttons() > 5:
-                        if joy.get_button(4):
-                            _os_mouse_scroll(45)
-                        if joy.get_button(5):
-                            _os_mouse_scroll(-45)
-
                     def _edge(bi: int) -> bool:
                         cur = bool(joy.get_numbuttons() > bi and joy.get_button(bi))
                         hit = cur and not prev_btn.get(bi, False)
                         prev_btn[bi] = cur
                         return hit
 
-                    if _edge(3) or _edge(7):  # Y or Start toggles OSK
+                    if not osk_running:
+                        if abs(ax) > 0.16 or abs(ay) > 0.16:
+                            _os_move_mouse_rel(ax * 14.0, ay * 14.0)
+                        # Right stick Y or LB/RB scroll (locked while OSK is open)
+                        ry = joy.get_axis(3) if joy.get_numaxes() > 3 else 0.0
+                        if abs(ry) > 0.25:
+                            _os_mouse_scroll(int(-ry * 40))
+                        if joy.get_numbuttons() > 5:
+                            if joy.get_button(4):
+                                _os_mouse_scroll(45)
+                            if joy.get_button(5):
+                                _os_mouse_scroll(-45)
+
+                    if _edge(3) or (not osk_running and _edge(7)):  # Only Y hides OSK; Y/Start opens it
                         _toggle_osk()
                     elif not osk_running and _edge(0):  # A clicks real OS mouse
                         over_text = _os_is_ibeam_cursor()
