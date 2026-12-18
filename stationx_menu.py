@@ -86,7 +86,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3089,9 +3089,6 @@ class StationXApp:
         slug = _slugify(title)
         size_str = format_size_mb(GAMES_DIR / slug, bool(sel_game.get("is_web")))
         time_str = format_playtime(float(sel_game.get("time_played_sec", 0.0)))
-        prof = load_json(get_game_storage_profile_path(slug), {})
-        st_type = prof.get("storage_type") or ("web_storage" if sel_game.get("is_web") else "native_filesystem")
-        st_label = "web JSON" if st_type == "web_storage" else "local JSON"
 
         self._blit_text_centered(surf, hf.render("Game Data Management", True, (255, 255, 255)), (box.centerx, box.y + (26 if is_sm else 38)))
 
@@ -3115,7 +3112,6 @@ class StationXApp:
         gap = 22 if is_sm else 28
         self._blit_text_centered(surf, sf.render(f"Size: {size_str}", True, (225, 235, 248)), (box.centerx, text_top + (30 if is_sm else 42)))
         self._blit_text_centered(surf, sf.render(f"Time Played: {time_str}", True, (225, 235, 248)), (box.centerx, text_top + (30 if is_sm else 42) + gap))
-        self._blit_text_centered(surf, sf.render(f"Storage: {st_label}", True, (145, 225, 185)), (box.centerx, text_top + (30 if is_sm else 42) + gap * 2))
 
         del_foc = getattr(self, "game_data_focus", 0) == 1
         cls_foc = getattr(self, "game_data_focus", 0) == 0

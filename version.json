@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "flipx": {
-    "version": "2.1.1",
+    "version": "2.1.2",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "f8788984db33ea6bdfb4de754b1d911fda34c3156315113a0b9fdcc763db2c62",
-    "size_bytes": 8196445
+    "sha256": "58211e1b8a76644bb623617ed460c9258ee9fa044d0a57377f35564fe5e52f20",
+    "size_bytes": 8196355
   },
   "stationx": {
-    "version": "2.1.1",
+    "version": "2.1.2",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "3d03038ea750d9b1e7a0cc32e1fd114bc6c14fed98d9d61628aae93656bbb2db",
-    "size_bytes": 14177410
+    "sha256": "fc1e0623ef9f3f762a9bc47cc2da7aebbc52a5f7d062eef23ff67856af8f3f94",
+    "size_bytes": 14177320
   },
-  "notes": "v2.1.1: Fixed online GitHub raw version.json update check ('file' vs 'filename' key mismatch) in both boot and manual updaters, and added both keys to version.json for backwards compatibility."
+  "notes": "v2.1.2: Removed redundant Storage line from Game Data Management modal on both FlipX and StationX."
 }
