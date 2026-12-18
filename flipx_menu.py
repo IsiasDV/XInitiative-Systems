@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.94"
+APP_VERSION = "1.9.95"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -1800,7 +1800,7 @@ class Assets:
         self._thumb_cache: dict[str, pygame.Surface] = {}
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -3042,10 +3042,73 @@ class FlipXApp:
             return (10, 6, 26), (30, 16, 62), (96, 24, 128), (64, 232, 255)
         if t == "dark_silver":
             return (8, 9, 12), (24, 27, 34), (48, 54, 68), (186, 198, 214)
+        if t == "water":
+            return (4, 24, 48), (12, 66, 108), (22, 114, 162), (96, 228, 255)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
+    def _draw_theme_bg(self, surf: pygame.Surface) -> None:
+        bg_col = self._theme_colors()[0]
+        surf.fill(bg_col)
+        if self.sys_settings.get("theme", "classic") != "water":
+            return
+        now = time.monotonic()
+        w, h = surf.get_size()
+        # Smooth ocean vertical gradient (deep cerulean -> vibrant aqua)
+        step = 12
+        for y in range(0, h, step):
+            tt = y / max(1, h - 1)
+            r = int(4 + 12 * tt)
+            g = int(28 + 68 * tt + 8 * math.sin(now * 0.9 + tt * 3.0))
+            b = int(58 + 96 * tt + 10 * math.cos(now * 0.7 + tt * 2.5))
+            pygame.draw.rect(surf, (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))), (0, y, w, step))
+        # Animated caustic wave ribbons
+        wave_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        for k in range(3):
+            pts = []
+            base_y = h * (0.28 + 0.24 * k)
+            spd = 1.15 + 0.35 * k
+            for x in range(0, w + 24, 24):
+                wy = base_y + math.sin(x * 0.018 + now * spd + k * 2.1) * (10 + k * 4)
+                pts.append((x, int(wy)))
+            if len(pts) > 1:
+                pygame.draw.lines(wave_surf, (130, 238, 255, 42 - k * 8), False, pts, 3)
+        # Rising translucent bubbles with glossy specular dot
+        for i in range(18):
+            seed = i * 97.3
+            rad = 4 + (i % 5) * 3
+            spd_y = 18.0 + (i % 4) * 9.0
+            by = h - ((now * spd_y + seed * 3.7) % (h + 40)) + 20
+            bx = ((seed * 13.1) % w) + math.sin(now * 1.4 + seed) * (6 + (i % 3) * 4)
+            ibx, iby = int(bx), int(by)
+            pygame.draw.circle(wave_surf, (180, 246, 255, 46), (ibx, iby), rad)
+            pygame.draw.circle(wave_surf, (215, 252, 255, 118), (ibx, iby), rad, 1)
+            sr = max(1, rad // 3)
+            pygame.draw.circle(wave_surf, (245, 255, 255, 170), (ibx - rad // 3, iby - rad // 3), sr)
+        surf.blit(wave_surf, (0, 0))
+
+    def _draw_themed_card(
+        self,
+        surf: pygame.Surface,
+        rect: pygame.Rect,
+        fill_col: tuple[int, int, int],
+        border_col: tuple[int, int, int],
+        border_w: int = 1,
+        radius: int = 8,
+        is_foc: bool = False,
+    ) -> None:
+        is_water = self.sys_settings.get("theme", "classic") == "water"
+        rad = max(radius, min(rect.h // 2, 16)) if is_water else radius
+        pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
+        if is_water and rect.w > 12 and rect.h > 10:
+            # Bubble-esque top specular sheen inside the button/card
+            gloss = pygame.Surface((rect.w, max(4, rect.h // 2)), pygame.SRCALPHA)
+            pygame.draw.rect(gloss, (220, 252, 255, 58 if is_foc else 38), (2, 1, rect.w - 4, max(3, rect.h // 2 - 2)), border_radius=max(2, rad - 2))
+            surf.blit(gloss, (rect.x, rect.y))
+        bcol = ((150, 248, 255) if is_foc else (105, 224, 255)) if is_water else border_col
+        pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
+
     def draw_home(self, surf: pygame.Surface) -> None:
-        surf.fill(self._theme_colors()[0])
+        self._draw_theme_bg(surf)
 
         title_font = self.assets.font("Roboto-Regular.ttf", 18)
         dock_s_font = self.assets.font("Roboto-Regular.ttf", 12)
@@ -3057,8 +3120,7 @@ class FlipXApp:
         lp_base = self._home_layout_rect()
         lp_foc = bool(self.ctrl.active_device() and self.home_focus_zone == "top" and self.top_focus_idx == 5)
         lp_r = self._anim_rect("home_lay_pill", lp_base, lp_foc or lp_base.collidepoint(self._last_mouse_pos))
-        pygame.draw.rect(surf, _hcard, lp_r, border_radius=8)
-        pygame.draw.rect(surf, (255, 225, 100) if lp_foc else _hacc, lp_r, 2 if lp_foc else 1, border_radius=8)
+        self._draw_themed_card(surf, lp_r, _hcard, _hacc, 2 if lp_foc else 1, 8, is_foc=lp_foc)
         lp_font = self.assets.font("Roboto-Regular.ttf", 11)
         self._blit_text_centered(surf, lp_font.render(f"Layout: {hlay.title()} ({self._layout_btn_hint()})", True, (235, 242, 255)), lp_r.center)
 
@@ -5771,8 +5833,19 @@ class FlipXApp:
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 10, 2)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "sunset": 6, "mint": 7, "arcade": 8, "dark_silver": 9}.get(cur, 0)
+        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "sunset": 6, "mint": 7, "arcade": 8, "dark_silver": 9, "water": 10}.get(cur, 0)
         self.theme_close_focused = False
+
+    def _theme_card_rect(self, i: int) -> pygame.Rect:
+        # 11 themes: 6 cards on row 0, 5 centered cards on row 1
+        cw, ch, gap = 96, 138, 6
+        if i < 6:
+            cx = 17 + i * (cw + gap)
+            cy = 128
+        else:
+            cx = 68 + (i - 6) * (cw + gap)
+            cy = 284
+        return pygame.Rect(cx, cy, cw, ch)
 
     def _apply_theme(self, theme_key: str) -> None:
         self.play_sfx("press")
@@ -5791,12 +5864,14 @@ class FlipXApp:
             "mint": "Mint",
             "arcade": "Arcade",
             "dark_silver": "Dark Silver",
+            "water": "Water",
         }
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver")
+        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water")
+        total = len(keys)
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -5807,20 +5882,20 @@ class FlipXApp:
                     return
                 elif ev.key == pygame.K_LEFT:
                     self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx - 1) % 10
+                    self.theme_focus_idx = (self.theme_focus_idx - 1) % total
                 elif ev.key == pygame.K_RIGHT:
                     self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx + 1) % 10
+                    self.theme_focus_idx = (self.theme_focus_idx + 1) % total
                 elif ev.key == pygame.K_UP:
-                    if not self.theme_close_focused and self.theme_focus_idx >= 5:
-                        self.theme_focus_idx -= 5
+                    if not self.theme_close_focused and self.theme_focus_idx >= 6:
+                        self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
                     else:
                         self.theme_close_focused = True
                 elif ev.key == pygame.K_DOWN:
                     if self.theme_close_focused:
                         self.theme_close_focused = False
-                    elif self.theme_focus_idx < 5:
-                        self.theme_focus_idx += 5
+                    elif self.theme_focus_idx < 6:
+                        self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.theme_close_focused:
                         self.enter_settings()
@@ -5829,12 +5904,7 @@ class FlipXApp:
                     return
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 for i, tk in enumerate(keys):
-                    col = i % 5
-                    row = i // 5
-                    cx = 20 + col * 122
-                    cy = 128 + row * 156
-                    card_r = pygame.Rect(cx, cy, 112, 138)
-                    if card_r.collidepoint(mouse_pos):
+                    if self._theme_card_rect(i).collidepoint(mouse_pos):
                         self.theme_close_focused = False
                         self.theme_focus_idx = i
                         self._apply_theme(tk)
@@ -5855,27 +5925,27 @@ class FlipXApp:
                 return
         else:
             if "dpad_up" in acts:
-                if self.theme_focus_idx >= 5:
-                    self.theme_focus_idx -= 5
+                if self.theme_focus_idx >= 6:
+                    self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
                 else:
                     self.theme_close_focused = True
             elif "dpad_down" in acts:
-                if self.theme_focus_idx < 5:
-                    self.theme_focus_idx += 5
+                if self.theme_focus_idx < 6:
+                    self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
             elif "dpad_left" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx - 1) % 10
+                self.theme_focus_idx = (self.theme_focus_idx - 1) % total
             elif "dpad_right" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx + 1) % 10
+                self.theme_focus_idx = (self.theme_focus_idx + 1) % total
             elif "confirm" in acts:
                 self._apply_theme(keys[self.theme_focus_idx])
                 return
 
     def draw_theme(self, surf: pygame.Surface) -> None:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
-        surf.fill(bg_col)
+        self._draw_theme_bg(surf)
         h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 22)
-        b_font = self.assets.font("Roboto-Regular.ttf", 14)
-        s_font = self.assets.font("Roboto-Regular.ttf", 11)
+        b_font = self.assets.font("Roboto-Regular.ttf", 12)
+        s_font = self.assets.font("Roboto-Regular.ttf", 10)
 
         surf.blit(self.assets.img("SettingsButton.png"), (NATIVE_W // 2 - 30, 14))
         self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 88))
@@ -5883,40 +5953,43 @@ class FlipXApp:
         active_theme = str(self.sys_settings.get("theme", "classic"))
         specs = [
             ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
-            ("dark", "Darker", "Obsidian Night", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
-            ("bright", "Brighter", "Frosted Silver", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
-            ("sleek", "Sleek", "Deep & Bright Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
+            ("dark", "Darker", "Obsidian", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
+            ("bright", "Brighter", "Silver Frost", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
+            ("sleek", "Sleek", "Deep Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
             ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
-            ("emptiness", "Emptiness", "Magenta & Black", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
+            ("emptiness", "Emptiness", "Magenta", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
             ("sunset", "Sunset", "Coral & Plum", (196, 78, 56), (48, 18, 36), (255, 198, 118)),
-            ("mint", "Mint", "Seafoam & Teal", (42, 148, 128), (14, 42, 40), (168, 244, 224)),
-            ("arcade", "Arcade", "Neon & Midnight", (168, 38, 186), (20, 12, 48), (72, 238, 255)),
+            ("mint", "Mint", "Seafoam", (42, 148, 128), (14, 42, 40), (168, 244, 224)),
+            ("arcade", "Arcade", "Neon Cyber", (168, 38, 186), (20, 12, 48), (72, 238, 255)),
             ("dark_silver", "Dark Silver", "Dark Chrome", (118, 126, 140), (16, 18, 24), (222, 230, 242)),
+            ("water", "Water", "Dynamic Aqua", (32, 188, 242), (8, 54, 96), (156, 244, 255)),
         ]
         for i, (tkey, title, sub, p_top, p_bot, p_acc) in enumerate(specs):
-            col = i % 5
-            row = i // 5
-            cx = 20 + col * 122
-            cy = 128 + row * 156
-            r = pygame.Rect(cx, cy, 112, 138)
+            r = self._theme_card_rect(i)
             is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
             is_act = active_theme == tkey
-            pygame.draw.rect(surf, sel_col if is_foc else card_col, r, border_radius=10)
-            pygame.draw.rect(surf, (255, 225, 100) if is_foc else ((110, 215, 255) if is_act else brd_col), r, 3 if is_foc else (2 if is_act else 1), border_radius=10)
+            self._draw_themed_card(
+                surf,
+                r,
+                sel_col if is_foc else card_col,
+                (110, 215, 255) if is_act else brd_col,
+                3 if is_foc else (2 if is_act else 1),
+                12 if tkey == "water" else 10,
+                is_foc=is_foc,
+            )
 
-            # Mini console bar + dock preview swatch
-            prev = pygame.Rect(cx + 10, cy + 12, 92, 46)
-            pygame.draw.rect(surf, p_bot, prev, border_radius=6)
-            pygame.draw.rect(surf, p_top, (cx + 10, cy + 12, 92, 13), border_radius=6)
-            pygame.draw.rect(surf, p_acc, (cx + 16, cy + 30, 80, 9), border_radius=3)
-            pygame.draw.rect(surf, p_acc, (cx + 16, cy + 43, 37, 9), border_radius=3)
-            pygame.draw.rect(surf, p_top, (cx + 59, cy + 43, 37, 9), border_radius=3)
+            prev = pygame.Rect(r.x + 8, r.y + 12, r.w - 16, 46)
+            pygame.draw.rect(surf, p_bot, prev, border_radius=8 if tkey == "water" else 6)
+            pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 13), border_radius=8 if tkey == "water" else 6)
+            pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 18, prev.w - 10, 9), border_radius=4 if tkey == "water" else 3)
+            pygame.draw.rect(surf, p_acc, (prev.x + 5, prev.y + 31, (prev.w - 14) // 2, 9), border_radius=4 if tkey == "water" else 3)
+            pygame.draw.rect(surf, p_top, (prev.x + 9 + (prev.w - 14) // 2, prev.y + 31, (prev.w - 14) // 2, 9), border_radius=4 if tkey == "water" else 3)
 
-            self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (cx + 56, cy + 78))
-            self._blit_text_centered(surf, s_font.render(sub, True, (195, 210, 230)), (cx + 56, cy + 96))
+            self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 78))
+            self._blit_text_centered(surf, s_font.render(sub, True, (195, 210, 230)), (r.centerx, r.y + 96))
             badge = "ACTIVE" if is_act else "Select"
             b_col = (120, 245, 175) if is_act else (200, 215, 235)
-            self._blit_text_centered(surf, s_font.render(badge, True, b_col), (cx + 56, cy + 118))
+            self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 118))
 
         self.btn_theme_close.draw(surf)
         if self.ctrl.active_device() and self.theme_close_focused:
@@ -8229,7 +8302,7 @@ def run_osk_overlay(target_hwnd: int = 0) -> None:
 def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
     """Fullscreen pywebview Stripe Checkout with real OS-level left-stick mouse, A click, LB/RB scroll & toggleable OSK."""
     import webview
-    state: dict[str, Any] = {"win": None, "done": False, "osk_proc": None}
+    state: dict[str, Any] = {"win": None, "win_bg": None, "done": False, "osk_proc": None}
 
     def _stop_osk() -> None:
         proc = state.get("osk_proc")
@@ -8250,7 +8323,10 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                 if platform.system() == "Windows":
                     try:
                         import ctypes
-                        _target_hwnd = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+                        _h = ctypes.windll.user32.FindWindowW(None, title)
+                        if not _h:
+                            _h = ctypes.windll.user32.GetForegroundWindow()
+                        _target_hwnd = int(_h or 0)
                     except Exception:
                         _target_hwnd = 0
                 _env = os.environ.copy()
@@ -8321,6 +8397,11 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                                 win.destroy()
                             except Exception:
                                 pass
+                        if state.get("win_bg") is not None:
+                            try:
+                                state["win_bg"].destroy()
+                            except Exception:
+                                pass
                         return
             except Exception:
                 pass
@@ -8342,6 +8423,11 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                         win.destroy()
                     except Exception:
                         pass
+                    if state.get("win_bg") is not None:
+                        try:
+                            state["win_bg"].destroy()
+                        except Exception:
+                            pass
                     return
                 if "/api/store/stripe-cancel" in cur:
                     time.sleep(0.8)
@@ -8351,6 +8437,11 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
                         win.destroy()
                     except Exception:
                         pass
+                    if state.get("win_bg") is not None:
+                        try:
+                            state["win_bg"].destroy()
+                        except Exception:
+                            pass
                     return
             except Exception:
                 pass
@@ -8365,21 +8456,62 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
             sh = int(ctypes.windll.user32.GetSystemMetrics(1) or NATIVE_H)
         except Exception:
             pass
+    # FlipX pillarboxes Stripe Checkout into its centered 4:3 squareish resolution
+    # with solid black bars on the left and right, matching FlipX's native display.
+    cw = min(sw, int(round(sh * (NATIVE_W / NATIVE_H))))
+    cx = max(0, (sw - cw) // 2)
+    win_bg = None
+    if cx > 0:
+        win_bg = webview.create_window(
+            title + " Backdrop",
+            html='<!DOCTYPE html><html><body style="margin:0;padding:0;background:#000000;overflow:hidden;"></body></html>',
+            x=0,
+            y=0,
+            width=sw,
+            height=sh,
+            frameless=True,
+            easy_drag=False,
+            fullscreen=False,
+            on_top=False,
+            resizable=False,
+            background_color="#000000",
+        )
     win = webview.create_window(
         title,
         url,
-        x=0,
+        x=cx,
         y=0,
-        width=sw,
+        width=cw,
         height=sh,
         frameless=True,
         easy_drag=False,
         fullscreen=False,
         on_top=False,
         resizable=False,
-        background_color="#080b12",
+        background_color="#000000",
     )
     state["win"] = win
+    state["win_bg"] = win_bg
+
+    def _fit_flipx_web() -> None:
+        try:
+            win.evaluate_js(
+                "(function(){"
+                "var st=document.getElementById('fx-fit-style');"
+                "if(!st){st=document.createElement('style');st.id='fx-fit-style';"
+                "st.textContent='html,body{max-width:100vw!important;overflow-x:hidden!important;box-sizing:border-box!important;}';"
+                "document.head&&document.head.appendChild(st);}"
+                "var z=Math.min(1,Math.max(0.62,window.innerWidth/1024));"
+                "if(document.documentElement){document.documentElement.style.zoom=String(z);}"
+                "})();"
+            )
+        except Exception:
+            pass
+
+    try:
+        win.events.loaded += _fit_flipx_web
+    except Exception:
+        pass
     threading.Thread(target=_watch_url, daemon=True).start()
     threading.Thread(target=_gamepad_loop, daemon=True).start()
     try:
@@ -8387,6 +8519,11 @@ def run_checkout_window(url: str, title: str = "XInitiative Checkout") -> None:
     finally:
         state["done"] = True
         _stop_osk()
+        if win_bg is not None:
+            try:
+                win_bg.destroy()
+            except Exception:
+                pass
 
 
 def main() -> None:

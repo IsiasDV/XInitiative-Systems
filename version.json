@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.94",
+  "version": "1.9.95",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.94",
-    "sha256": "1d1a72429c01ef7d300f38ceef82f5b48a862be74a910cc45cfd33791780d353",
-    "size_bytes": 4672575
+    "version": "1.9.95",
+    "sha256": "48c4f619106abefd58fc14769127d147ba40afb5548e852f38049a560eb4414c",
+    "size_bytes": 4862397
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.94",
-    "sha256": "95ba33192b9a03295215b71b5680007ed7f436f0581f453091fc102672561fbb",
-    "size_bytes": 5490660
+    "version": "1.9.95",
+    "sha256": "9ccc2e7e3ae38d2ec97b5ed0e0abe06924a94188ae6465a74b7d178471264fb5",
+    "size_bytes": 5830248
   },
-  "notes": "v1.9.94: Enable SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 + direct button polling in OSK so typing works while Stripe keeps textbox focus; lock all checkout mouse/scroll/close controls while OSK is open so only OSK controls work and only Y closes the keyboard."
+  "notes": "v1.9.95: FlipX pillarboxes Stripe Checkout into its centered 4:3 resolution with black side bars and responsive zoom scaling; added animated Water theme with bubble-esque UI & 15 aqua PNGs to FlipX, and animated Fire theme with molten ember UI & 15 flame PNGs to StationX (11 themes each, 6+5 selector grid)."
 }

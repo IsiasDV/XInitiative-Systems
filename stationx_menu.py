@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "stationx"
-APP_VERSION = "1.9.94"
+APP_VERSION = "1.9.95"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1800,7 +1800,7 @@ class Assets:
         self._thumb_cache: dict[str, pygame.Surface] = {}
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -3024,10 +3024,73 @@ class StationXApp:
             return (16, 5, 8), (44, 12, 18), (98, 20, 36), (238, 92, 112)
         if t == "pure_gold":
             return (18, 13, 2), (56, 42, 10), (118, 90, 22), (255, 218, 92)
+        if t == "fire":
+            return (24, 6, 4), (72, 18, 10), (138, 36, 14), (255, 168, 48)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
+    def _draw_theme_bg(self, surf: pygame.Surface) -> None:
+        bg_col = self._theme_colors()[0]
+        surf.fill(bg_col)
+        if self.sys_settings.get("theme", "classic") != "fire":
+            return
+        now = time.monotonic()
+        w, h = surf.get_size()
+        # Deep volcanic obsidian-crimson -> molten amber glow near bottom
+        step = 18
+        for y in range(0, h, step):
+            tt = y / max(1, h - 1)
+            heat = tt ** 1.7
+            r = int(16 + 118 * heat + 10 * math.sin(now * 2.1 + tt * 5.0))
+            g = int(4 + 38 * heat + 6 * math.cos(now * 1.8 + tt * 4.0))
+            b = int(4 + 8 * heat)
+            pygame.draw.rect(surf, (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))), (0, y, w, step))
+        fx_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        # Animated flickering heat-wave / flame ribbons rising near lower half
+        for k in range(3):
+            pts = []
+            base_y = h * (0.64 + 0.13 * k)
+            spd = 1.9 + 0.45 * k
+            for x in range(0, w + 40, 40):
+                wy = base_y + math.sin(x * 0.012 - now * spd + k * 2.2) * (16 + k * 6)
+                pts.append((x, int(wy)))
+            if len(pts) > 1:
+                pygame.draw.lines(fx_surf, (255, 118 + k * 34, 24, 34), False, pts, 6 - k)
+        # Rising glowing ember sparks
+        for i in range(24):
+            seed = i * 73.1
+            rad = 2 + (i % 4)
+            spd_y = 32.0 + (i % 5) * 16.0
+            ey = h - ((now * spd_y + seed * 5.3) % (h + 40)) + 20
+            ex = ((seed * 19.7) % w) + math.sin(now * 2.3 + seed) * (12 + (i % 3) * 8)
+            iex, iey = int(ex), int(ey)
+            glow_c = (255, 110, 20, 48) if (i % 2 == 0) else (255, 210, 72, 42)
+            core_c = (255, 232, 140, 205) if (i % 2 == 0) else (255, 154, 46, 195)
+            pygame.draw.circle(fx_surf, glow_c, (iex, iey), rad * 3)
+            pygame.draw.circle(fx_surf, core_c, (iex, iey), rad)
+        surf.blit(fx_surf, (0, 0))
+
+    def _draw_themed_card(
+        self,
+        surf: pygame.Surface,
+        rect: pygame.Rect,
+        fill_col: tuple[int, int, int],
+        border_col: tuple[int, int, int],
+        border_w: int = 1,
+        radius: int = 8,
+        is_foc: bool = False,
+    ) -> None:
+        is_fire = self.sys_settings.get("theme", "classic") == "fire"
+        pygame.draw.rect(surf, fill_col, rect, border_radius=radius)
+        if is_fire and rect.w > 18 and rect.h > 14:
+            # Molten ember bottom glow strip
+            glow = pygame.Surface((rect.w, max(6, rect.h // 3)), pygame.SRCALPHA)
+            pygame.draw.rect(glow, (255, 138, 32, 56 if is_foc else 34), (2, 1, rect.w - 4, max(4, rect.h // 3 - 2)), border_radius=max(3, radius - 2))
+            surf.blit(glow, (rect.x, rect.bottom - glow.get_height()))
+        bcol = ((255, 216, 84) if is_foc else (255, 138, 42)) if is_fire else border_col
+        pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=radius)
+
     def draw_home(self, surf: pygame.Surface) -> None:
-        surf.fill(self._theme_colors()[0])
+        self._draw_theme_bg(surf)
 
         title_font = self.assets.font("Roboto-Regular.ttf", 24)
         dock_s_font = self.assets.font("Roboto-Regular.ttf", 15)
@@ -3038,8 +3101,7 @@ class StationXApp:
         lp_base = self._home_layout_rect()
         lp_foc = bool(self.ctrl.active_device() and self.home_focus_zone == "top" and self.top_focus_idx == 5)
         lp_r = self._anim_rect("home_lay_pill", lp_base, lp_foc or lp_base.collidepoint(self._last_mouse_pos))
-        pygame.draw.rect(surf, _hcard, lp_r, border_radius=8)
-        pygame.draw.rect(surf, (255, 225, 100) if lp_foc else _hacc, lp_r, 2 if lp_foc else 1, border_radius=8)
+        self._draw_themed_card(surf, lp_r, _hcard, _hacc, 2 if lp_foc else 1, 8, is_foc=lp_foc)
         lp_font = self.assets.font("Roboto-Regular.ttf", 14)
         self._blit_text_centered(surf, lp_font.render(f"Layout: {hlay.title()} ({self._layout_btn_hint()})", True, (235, 242, 255)), lp_r.center)
 
@@ -5759,8 +5821,19 @@ class StationXApp:
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "obsidian": 6, "nordic": 7, "crimson": 8, "pure_gold": 9}.get(cur, 0)
+        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "obsidian": 6, "nordic": 7, "crimson": 8, "pure_gold": 9, "fire": 10}.get(cur, 0)
         self.theme_close_focused = False
+
+    def _theme_card_rect(self, i: int) -> pygame.Rect:
+        # 11 themes: 6 cards on row 0, 5 centered cards on row 1
+        cw, ch, gap = 192, 210, 14
+        if i < 6:
+            cx = 29 + i * (cw + gap)
+            cy = 176
+        else:
+            cx = 132 + (i - 6) * (cw + gap)
+            cy = 414
+        return pygame.Rect(cx, cy, cw, ch)
 
     def _apply_theme(self, theme_key: str) -> None:
         self.play_sfx("press")
@@ -5779,12 +5852,14 @@ class StationXApp:
             "nordic": "Nordic Frost",
             "crimson": "Crimson",
             "pure_gold": "Pure Gold",
+            "fire": "Fire",
         }
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold")
+        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire")
+        total = len(keys)
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -5795,20 +5870,20 @@ class StationXApp:
                     return
                 elif ev.key == pygame.K_LEFT:
                     self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx - 1) % 10
+                    self.theme_focus_idx = (self.theme_focus_idx - 1) % total
                 elif ev.key == pygame.K_RIGHT:
                     self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx + 1) % 10
+                    self.theme_focus_idx = (self.theme_focus_idx + 1) % total
                 elif ev.key == pygame.K_UP:
-                    if not self.theme_close_focused and self.theme_focus_idx >= 5:
-                        self.theme_focus_idx -= 5
+                    if not self.theme_close_focused and self.theme_focus_idx >= 6:
+                        self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
                     else:
                         self.theme_close_focused = True
                 elif ev.key == pygame.K_DOWN:
                     if self.theme_close_focused:
                         self.theme_close_focused = False
-                    elif self.theme_focus_idx < 5:
-                        self.theme_focus_idx += 5
+                    elif self.theme_focus_idx < 6:
+                        self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.theme_close_focused:
                         self.enter_settings()
@@ -5817,12 +5892,7 @@ class StationXApp:
                     return
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 for i, tk in enumerate(keys):
-                    col = i % 5
-                    row = i // 5
-                    cx = 54 + col * 238
-                    cy = 176 + row * 238
-                    card_r = pygame.Rect(cx, cy, 220, 210)
-                    if card_r.collidepoint(mouse_pos):
+                    if self._theme_card_rect(i).collidepoint(mouse_pos):
                         self.theme_close_focused = False
                         self.theme_focus_idx = i
                         self._apply_theme(tk)
@@ -5843,27 +5913,27 @@ class StationXApp:
                 return
         else:
             if "dpad_up" in acts:
-                if self.theme_focus_idx >= 5:
-                    self.theme_focus_idx -= 5
+                if self.theme_focus_idx >= 6:
+                    self.theme_focus_idx = min(5, self.theme_focus_idx - 6)
                 else:
                     self.theme_close_focused = True
             elif "dpad_down" in acts:
-                if self.theme_focus_idx < 5:
-                    self.theme_focus_idx += 5
+                if self.theme_focus_idx < 6:
+                    self.theme_focus_idx = min(total - 1, self.theme_focus_idx + 6)
             elif "dpad_left" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx - 1) % 10
+                self.theme_focus_idx = (self.theme_focus_idx - 1) % total
             elif "dpad_right" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx + 1) % 10
+                self.theme_focus_idx = (self.theme_focus_idx + 1) % total
             elif "confirm" in acts:
                 self._apply_theme(keys[self.theme_focus_idx])
                 return
 
     def draw_theme(self, surf: pygame.Surface) -> None:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
-        surf.fill(bg_col)
+        self._draw_theme_bg(surf)
         h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
-        b_font = self.assets.font("Roboto-Regular.ttf", 20)
-        s_font = self.assets.font("Roboto-Regular.ttf", 16)
+        b_font = self.assets.font("Roboto-Regular.ttf", 19)
+        s_font = self.assets.font("Roboto-Regular.ttf", 15)
 
         surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (96, 96)), (NATIVE_W // 2 - 48, 12))
         self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 126))
@@ -5880,18 +5950,22 @@ class StationXApp:
             ("nordic", "Nordic Frost", "Glacier & Ice", (78, 116, 152), (22, 34, 48), (214, 236, 252)),
             ("crimson", "Crimson", "Velvet Ruby", (138, 24, 48), (32, 10, 16), (246, 118, 134)),
             ("pure_gold", "Pure Gold", "Polished 24K", (236, 192, 68), (58, 42, 10), (255, 242, 168)),
+            ("fire", "Fire", "Dynamic Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
         ]
         for i, (tkey, title, sub_txt, p_top, p_bot, p_acc) in enumerate(specs):
-            col = i % 5
-            row = i // 5
-            cx = 54 + col * 238
-            cy = 176 + row * 238
-            r_base = pygame.Rect(cx, cy, 220, 210)
+            r_base = self._theme_card_rect(i)
             is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
             is_act = active_theme == tkey
             r = self._anim_rect(f"thm_card_{i}", r_base, is_foc or r_base.collidepoint(self._last_mouse_pos))
-            pygame.draw.rect(surf, sel_col if is_foc else card_col, r, border_radius=14)
-            pygame.draw.rect(surf, (255, 225, 100) if is_foc else ((110, 215, 255) if is_act else brd_col), r, 3 if is_foc else (2 if is_act else 1), border_radius=14)
+            self._draw_themed_card(
+                surf,
+                r,
+                sel_col if is_foc else card_col,
+                (110, 215, 255) if is_act else brd_col,
+                3 if is_foc else (2 if is_act else 1),
+                14,
+                is_foc=is_foc,
+            )
 
             prev = pygame.Rect(r.x + 18, r.y + 18, r.w - 36, 72)
             pygame.draw.rect(surf, p_bot, prev, border_radius=8)
