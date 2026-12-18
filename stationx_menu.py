@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.0.6"
+APP_VERSION = "2.0.7"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1293,6 +1293,8 @@ DEFAULT_HUB_SITES: list[dict[str, Any]] = [
         "supports_save_sync": True,
         "supports_friends_bridge": True,
         "meta": ["3D Wave Survival", "Solo & Co-op", "4 Characters"],
+        "thumb": "assets/shop_imgs/hub_rise_of_lyric.png",
+        "logo": "assets/shop_imgs/logo_rise_of_lyric.png",
     },
     {
         "id": "endless_shot_3d",
@@ -3364,9 +3366,9 @@ class StationXApp:
             surf.blit(box, (int(self.home_box_x.value()), int(self.home_box_y.value())))
 
             sel_game = self.installed_games[self.home_selected_idx]
-            _logo_s = self.assets.load_logo(str(sel_game.get("logo", "")), (340, 60))
+            _logo_s = self.assets.load_logo(str(sel_game.get("logo", "")), (360, 82))
             if _logo_s is not None:
-                surf.blit(_logo_s, _logo_s.get_rect(center=(NATIVE_W // 2, dock_top - 30)))
+                surf.blit(_logo_s, _logo_s.get_rect(center=(NATIVE_W // 2, dock_top - 36)))
             else:
                 gt_surf = title_font.render(sel_game.get("title", "Unknown"), True, (245, 248, 255))
                 surf.blit(gt_surf, gt_surf.get_rect(center=(NATIVE_W // 2, dock_top - 30)))

@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.6",
-    "sha256": "2e410c7ec8971a914cda67023eb79ddca99bd1994a2ef7fcd754c4fd6bc79a27",
-    "size_bytes": 7836834
+    "version": "2.0.7",
+    "sha256": "7126b42f37f51f8f495fc21c5f32c4dec330f5958f07cd8f3592a6e7bd372bda",
+    "size_bytes": 8193521
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.6",
-    "sha256": "b38e99d7825244ec94b61379b9a7d3c0a2688d88425cdcef9c25afaed0a10026",
-    "size_bytes": 13346664
+    "version": "2.0.7",
+    "sha256": "ab775e0d79dc4bc113945b69b274961df86da95790900c854953781bcec9fbbd",
+    "size_bytes": 14174451
   },
-  "notes": "v2.0.6: Add background auto-game-update for installed games on both FlipX and StationX. On entering Home, consoles automatically sync updated metadata, versions, thumbnails, and optional game logos from hub game.json/updates.json (e.g. Rise of Lyric) and itch.io og:image (e.g. Endless Shot 3D) using SHA-256 diffing with live cache invalidation and Home carousel logo display."
+  "notes": "v2.0.7: Add Rise of Lyric's new thumbnail and transparent, tight-cropped, evenly centered Endless Shot 2: Rise of Lyric logo (FlipX 512x256 RGBA / 640x320 thumb; StationX HQ 1024x512 RGBA / 1024x512 thumb), wired as bundled defaults in DEFAULT_HUB_SITES and scaled cleanly on the Home carousel."
 }
