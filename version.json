@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.4",
-    "sha256": "3f7721824c0d1feda176fb330cc246efb087bc0db792668b6e2f5fdf92642ea8",
-    "size_bytes": 4665605
+    "version": "1.9.5",
+    "sha256": "8df39088d10139786351b9d74c90afe1cb8d2945218624acf82b39e6e46ed588",
+    "size_bytes": 4665976
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.4",
-    "sha256": "60c24f688ddd60449d22090ae3bfc715697beae8a96cfbfaaf7b1ba4df78ae55",
-    "size_bytes": 5483728
+    "version": "1.9.5",
+    "sha256": "715c61be0aec0aa4b233a00849c895d692758cf17da4199775a20a9d4c1ca49d",
+    "size_bytes": 5484093
   },
-  "notes": "v1.9.4: Fixed missing `import os` in xinitiative_server.py (fixes /api/store/config & Stripe Test mode) and preserved .env in apply_update.py."
+  "notes": "v1.9.5: Detect outdated/offline local server on :8787 instead of silently falling back to offline mock; clean checkout modal glyphs."
 }

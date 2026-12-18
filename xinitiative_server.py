@@ -317,7 +317,7 @@ class XInitHandler(BaseHTTPRequestHandler):
         path = parsed.path.rstrip("/")
 
         if path == "/api/health":
-            self._send_json(200, {"ok": True, "time": time.time(), "capabilities": ["account_update", "updates"]})
+            self._send_json(200, {"ok": True, "time": time.time(), "server_version": "1.9.5", "capabilities": ["account_update", "updates", "store_mock", "store_stripe"]})
             return
 
         if path.startswith("/api/updates/"):
