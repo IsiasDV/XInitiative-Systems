@@ -83,8 +83,9 @@ BROWSER_USER_AGENT = (
 )
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
+SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -98,9 +99,41 @@ AVATAR_BRUSH_PX = 1
 
 
 
-def api_request(method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
-    """Call the XInitiative online server; returns (http_status, json_dict)."""
-    url = f"{SERVER_URL}{endpoint}"
+def get_stripe_server_url() -> str:
+    """Resolve the main XInitiative server URL used for Stripe Checkout & ownership checks.
+
+    Priority:
+      1. STRIPE_SERVER_URL or XINIT_STRIPE_SERVER_URL env var
+      2. server_link.json next to the console script ({"stripe_server_url": "https://..."})
+      3. SERVER_URL fallback (default local http://127.0.0.1:8787)
+    """
+    env_url = (
+        os.environ.get("STRIPE_SERVER_URL", "").strip()
+        or os.environ.get("XINIT_STRIPE_SERVER_URL", "").strip()
+    )
+    if env_url:
+        return env_url.rstrip("/")
+    if SERVER_LINK_FILE.is_file():
+        try:
+            data = json.loads(SERVER_LINK_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                raw = str(data.get("stripe_server_url") or data.get("server_url") or "").strip()
+                if raw.startswith(("http://", "https://")):
+                    return raw.rstrip("/")
+        except Exception:
+            pass
+    return SERVER_URL
+
+
+def is_remote_stripe_server() -> bool:
+    """True when store/Stripe calls point at a remote main XInitiative server."""
+    parsed = urllib.parse.urlparse(get_stripe_server_url())
+    return parsed.hostname not in ("127.0.0.1", "localhost", None)
+
+
+def _http_json_request(base_url: str, method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
+    """Send a JSON HTTP request to base_url + endpoint; returns (http_status, json_dict)."""
+    url = f"{base_url.rstrip('/')}{endpoint}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"User-Agent": USER_AGENT}
     if data is not None:
@@ -118,6 +151,16 @@ def api_request(method: str, endpoint: str, payload: dict[str, Any] | None = Non
             return err.code, {"error": f"Server error ({err.code})"}
     except Exception:
         return 0, {"error": "Online server unreachable."}
+
+
+def api_request(method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
+    """Call the XInitiative online server; returns (http_status, json_dict)."""
+    return _http_json_request(SERVER_URL, method, endpoint, payload=payload, timeout=timeout)
+
+
+def store_api_request(method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
+    """Call the main XInitiative payment/store server (server_link.json / STRIPE_SERVER_URL)."""
+    return _http_json_request(get_stripe_server_url(), method, endpoint, payload=payload, timeout=timeout)
 
 
 
@@ -4066,7 +4109,7 @@ class FlipXApp:
         if uid <= 0:
             return
         def _w() -> None:
-            st, res = api_request("GET", f"/api/store/entitlements/{uid}")
+            st, res = store_api_request("GET", f"/api/store/entitlements/{uid}")
             if st == 200 and isinstance(res, dict) and isinstance(res.get("owned"), list):
                 merged = self.owned_game_ids | {str(x) for x in res["owned"]}
                 self.owned_game_ids = merged
@@ -4121,7 +4164,7 @@ class FlipXApp:
         curr = str(item.get("currency", "USD")).upper()
         title = self._clean_shop_title(item) if hasattr(self, "_clean_shop_title") else str(item.get("title", gid))
         def _w() -> None:
-            st, res = api_request("POST", "/api/store/stripe-checkout", {
+            st, res = store_api_request("POST", "/api/store/stripe-checkout", {
                 "uid": uid, "game_id": gid, "title": title, "amount_cents": cents, "currency": curr,
             })
             if st == 200 and isinstance(res, dict) and res.get("checkout_url"):
@@ -4137,8 +4180,9 @@ class FlipXApp:
 
     def _check_stripe_config(self) -> None:
         def _w() -> None:
-            ensure_local_server_running()
-            st, res = api_request("GET", "/api/store/config")
+            if not is_remote_stripe_server():
+                ensure_local_server_running()
+            st, res = store_api_request("GET", "/api/store/config")
             if st == 200 and isinstance(res, dict):
                 self.shop_stripe_enabled = bool(res.get("stripe_enabled", False))
                 self.shop_stripe_mode = str(res.get("mode", "mock"))
@@ -4151,7 +4195,11 @@ class FlipXApp:
                         else:
                             self.shop_checkout_msg = f"{mlbl} ready - press Pay Online to open checkout."
                     else:
-                        self.shop_checkout_msg = "Online payments offline - add .env STRIPE_SECRET_KEY."
+                        self.shop_checkout_msg = (
+                            "Online payments offline on main server."
+                            if is_remote_stripe_server()
+                            else "Online payments offline - add .env STRIPE_SECRET_KEY."
+                        )
             elif st == 404:
                 self.shop_stripe_enabled = False
                 if self.shop_checkout_open and self.shop_checkout_msg_ok is None:
@@ -4159,7 +4207,11 @@ class FlipXApp:
             elif st == 0:
                 self.shop_stripe_enabled = False
                 if self.shop_checkout_open and self.shop_checkout_msg_ok is None:
-                    self.shop_checkout_msg = "Local server unreachable - check connection."
+                    self.shop_checkout_msg = (
+                        "Main payment server unreachable - check server_link.json."
+                        if is_remote_stripe_server()
+                        else "Local server unreachable - check connection."
+                    )
         threading.Thread(target=_w, daemon=True).start()
 
     def _start_stripe_checkout(self) -> None:
@@ -4173,14 +4225,19 @@ class FlipXApp:
             self.shop_checkout_msg_ok = True
             return
         if not self.shop_stripe_enabled:
-            ensure_local_server_running()
-            st_cfg, res_cfg = api_request("GET", "/api/store/config")
+            if not is_remote_stripe_server():
+                ensure_local_server_running()
+            st_cfg, res_cfg = store_api_request("GET", "/api/store/config")
             if st_cfg == 200 and isinstance(res_cfg, dict) and res_cfg.get("stripe_enabled"):
                 self.shop_stripe_enabled = True
                 self.shop_stripe_mode = str(res_cfg.get("mode", "stripe_test"))
             else:
                 self.play_sfx("back")
-                self.shop_checkout_msg = "Online payments offline - add .env STRIPE_SECRET_KEY."
+                self.shop_checkout_msg = (
+                            "Online payments offline on main server."
+                            if is_remote_stripe_server()
+                            else "Online payments offline - add .env STRIPE_SECRET_KEY."
+                        )
                 self.shop_checkout_msg_ok = False
                 return
         self.shop_checkout_busy = True
@@ -4206,7 +4263,7 @@ class FlipXApp:
         def _w() -> None:
             url = self.shop_stripe_url
             if not url:
-                st, res = api_request("POST", "/api/store/stripe-checkout", {
+                st, res = store_api_request("POST", "/api/store/stripe-checkout", {
                     "uid": uid, "game_id": gid, "title": title, "amount_cents": cents, "currency": curr,
                 })
                 if st == 200 and isinstance(res, dict) and res.get("checkout_url"):
@@ -4269,7 +4326,7 @@ class FlipXApp:
         self.owned_game_ids.discard(gid)
         self._save_owned_games(self.owned_game_ids)
         def _w() -> None:
-            api_request("POST", "/api/store/entitlements/revoke", {"uid": uid, "game_id": gid})
+            store_api_request("POST", "/api/store/entitlements/revoke", {"uid": uid, "game_id": gid})
         threading.Thread(target=_w, daemon=True).start()
         self.set_status(f"Reset ownership for {item['title']} (test mode).", 2.5)
 
