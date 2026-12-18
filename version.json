@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.8",
+  "version": "1.9.85",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.8",
-    "sha256": "2b3b4b3605aabb344a8957d54d1c6d05901e6ff4a666f37a656783d0311754ba",
-    "size_bytes": 4671428
+    "version": "1.9.85",
+    "sha256": "bb12c56b6463386237154bc756244c8f637b62bb215d8e646598aeb81f3d7e20",
+    "size_bytes": 4670774
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.8",
-    "sha256": "c674d3b17576204debd6f0124998f7de53f8d083291087da74f13c735ec2190f",
-    "size_bytes": 5489510
+    "version": "1.9.85",
+    "sha256": "55e6f85b3218849ab688f567d1c0029e7cdf064c71ac13f5b04d586a38c628ca",
+    "size_bytes": 5488861
   },
-  "notes": "v1.9.8: Upgraded embedded Checkout window with virtual pointer cursor, bottom console button bar, glowing focus rings, LB/RB scroll, and full OSK with CAPS & live preview."
+  "notes": "v1.9.85: Fullscreen pywebview Stripe Checkout with OS-level left-stick mouse, A-button click, LB/RB scroll, and non-activating always-on-top pygame On-Screen Keyboard (SendInput)."
 }
