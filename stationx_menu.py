@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1844,7 +1844,7 @@ class Assets:
         self._theme_bg_cache: pygame.Surface | None = None
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical", "lime_pulse", "bubblegum", "sunbeam", "lavender", "peach_sorbet", "sky_pop") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -3101,6 +3101,18 @@ class StationXApp:
             return (24, 6, 4), (72, 18, 10), (138, 36, 14), (255, 168, 48)
         if t == "mechanical":
             return (20, 22, 26), (44, 48, 56), (72, 78, 88), (218, 174, 88)
+        if t == "lime_pulse":
+            return (8, 22, 10), (20, 52, 22), (46, 112, 34), (172, 248, 68)
+        if t == "bubblegum":
+            return (28, 8, 20), (68, 20, 48), (132, 36, 88), (255, 148, 206)
+        if t == "sunbeam":
+            return (28, 24, 6), (62, 54, 14), (118, 100, 20), (255, 238, 92)
+        if t == "lavender":
+            return (16, 12, 34), (42, 34, 82), (78, 64, 148), (206, 192, 255)
+        if t == "peach_sorbet":
+            return (30, 14, 10), (72, 34, 24), (136, 68, 42), (255, 202, 148)
+        if t == "sky_pop":
+            return (8, 26, 46), (20, 62, 106), (38, 114, 182), (178, 234, 255)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
     def _draw_theme_bg(self, surf: pygame.Surface) -> None:
@@ -5817,7 +5829,7 @@ class StationXApp:
         self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 130))
 
         rows = [
-            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical', 'lime_pulse': 'Lime Pulse', 'bubblegum': 'Bubblegum', 'sunbeam': 'Sunbeam', 'lavender': 'Lavender', 'peach_sorbet': 'Peach Sorbet', 'sky_pop': 'Sky Pop' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
@@ -6071,6 +6083,14 @@ class StationXApp:
             ("fire", "Fire", "Molten Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
             ("mechanical", "Mechanical", "Steel & Brass", (134, 142, 154), (26, 28, 34), (222, 178, 88)),
         ]),
+        ("Colorful Themes", [
+            ("lime_pulse", "Lime Pulse", "Electric Lime", (108, 212, 36), (16, 48, 18), (208, 255, 98)),
+            ("bubblegum", "Bubblegum", "Hot Pink & Berry", (238, 78, 156), (64, 16, 44), (255, 196, 228)),
+            ("sunbeam", "Sunbeam", "Lemon Citrus", (244, 212, 34), (64, 52, 10), (255, 248, 152)),
+            ("lavender", "Lavender", "Lilac & Periwinkle", (148, 124, 244), (40, 30, 82), (222, 212, 255)),
+            ("peach_sorbet", "Peach Sorbet", "Apricot & Melon", (248, 146, 94), (74, 30, 20), (255, 228, 186)),
+            ("sky_pop", "Sky Pop", "Cerulean & Cloud", (62, 178, 250), (18, 56, 102), (222, 246, 255)),
+        ]),
     ]
 
     def _theme_flat_specs(self) -> list[tuple]:
@@ -6297,6 +6317,15 @@ class StationXApp:
             idx_offset += len(row_items)
         surf.set_clip(old_clip)
 
+        if len(self._THEME_ROWS) > 2:
+            _ch = len(self._THEME_ROWS) * 250 + max(0, len(self._THEME_ROWS) - 1) * 20
+            _vh = NATIVE_H - 152 - 24
+            if _ch > _vh:
+                _tr = pygame.Rect(1268, 152, 6, _vh)
+                pygame.draw.rect(surf, (40, 52, 74), _tr, border_radius=3)
+                _th = max(24, int(_vh * (_vh / float(_ch))))
+                _ty = 152 + int((_vh - _th) * (self.theme_scroll_y / max(1.0, float(_ch - _vh))))
+                pygame.draw.rect(surf, brd_col, (1268, _ty, 6, _th), border_radius=3)
         self.btn_theme_close.draw(surf)
         if self.ctrl.active_device() and self.theme_close_focused:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_theme_close.rect.inflate(8, 8), 3, border_radius=12)

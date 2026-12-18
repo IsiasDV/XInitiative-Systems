@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.2",
-    "sha256": "872006dfa18556aef5397be440d068a2afeb7dd140dca65629a1f393eb450837",
-    "size_bytes": 5773768
+    "version": "2.0.3",
+    "sha256": "b32bc9fb420e4208fb9175c221dcd2b5ff741b282ac8e2f5b38efb6a042a8b94",
+    "size_bytes": 6516107
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.2",
-    "sha256": "6434e279e2653aa8b96ff56656723b26be64ccba50791b5940ca306329faba7b",
-    "size_bytes": 8281605
+    "version": "2.0.3",
+    "sha256": "68f5da3dce6ec7342d23a015c83dc9b7f4a662b2c52f74b526d0c3c72cd49e6e",
+    "size_bytes": 9438949
   },
-  "notes": "v2.0.2: Row-based System Theme menu on both FlipX and StationX (6 themes per row) with cached translucent rounded-rectangle row panels and category labels ('Xinitiative Themes', 'Unique Themes'), plus automatic vertical scrolling when additional rows (e.g. 'Colorful Themes') are added."
+  "notes": "v2.0.3: Add 'Colorful Themes' row (row 3) to both FlipX and StationX with 6 shared, unique colorful themes (Lime Pulse, Bubblegum, Sunbeam, Lavender, Peach Sorbet, Sky Pop), full HQ 15-PNG texture sets per theme on StationX and native assets on FlipX, plus vertical scrollbar indicator for scrolling between the 3 theme rows."
 }
