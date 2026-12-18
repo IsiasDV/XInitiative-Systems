@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "stationx"
-APP_VERSION = "1.9.98"
+APP_VERSION = "1.9.99"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -4413,9 +4413,105 @@ class StationXApp:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _install_or_download_game(self, item: dict[str, Any]) -> None:
+    def _open_game_view(self, item: dict[str, Any]) -> None:
+        self.shop_view_open = True
+        self.shop_view_item = dict(item)
+        self.shop_view_focus = "download"
+        self.play_sfx("next")
+
+    def _close_game_view(self) -> None:
+        self.shop_view_open = False
+        self.shop_view_item = None
+        self.play_sfx("back")
+
+    def _game_view_rects(self) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect]:
+        is_sm = NATIVE_W <= 640
+        bw = 560 if is_sm else 940
+        bh = 330 if is_sm else 480
+        box = pygame.Rect((NATIVE_W - bw) // 2, (NATIVE_H - bh) // 2, bw, bh)
+        btn_gap = 18 if is_sm else 28
+        btn_w = (bw - (48 if is_sm else 68) - btn_gap) // 2
+        btn_h = 44 if is_sm else 58
+        by = box.bottom - btn_h - (20 if is_sm else 30)
+        bx = box.x + (24 if is_sm else 34)
+        dl_r = pygame.Rect(bx, by, btn_w, btn_h)
+        can_r = pygame.Rect(dl_r.right + btn_gap, by, btn_w, btn_h)
+        return box, dl_r, can_r
+
+    def _draw_game_view(self, surf: pygame.Surface) -> None:
+        item = getattr(self, "shop_view_item", None)
+        if not item:
+            return
+        is_sm = NATIVE_W <= 640
+        dim = pygame.Surface((NATIVE_W, NATIVE_H), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 190))
+        surf.blit(dim, (0, 0))
+        _bg, panel, card, accent = self._theme_colors()
+        box, dl_r, can_r = self._game_view_rects()
+        pygame.draw.rect(surf, panel, box, border_radius=14)
+        pygame.draw.rect(surf, accent, box, 2, border_radius=14)
+
+        hf = self.assets.font("FOT-KokinEdo Std EB.otf", 22 if is_sm else 30)
+        tf = self.assets.font("Roboto-Regular.ttf", 17 if is_sm else 23)
+        bf = self.assets.font("Roboto-Regular.ttf", 13 if is_sm else 17)
+        sf = self.assets.font("Roboto-Regular.ttf", 11 if is_sm else 14)
+
+        is_done = self._is_shop_item_downloaded(item)
+        ttl_clean = self._clean_shop_title(item) if hasattr(self, "_clean_shop_title") else str(item.get("title", "Game"))
+        self._blit_text_centered(surf, hf.render("Game Info", True, (255, 255, 255)), (box.centerx, box.y + (26 if is_sm else 38)))
+        self._blit_text_centered(surf, sf.render("Installed" if is_done else "FREE GAME", True, (120, 245, 175)), (box.centerx, box.y + (52 if is_sm else 72)))
+
+        pad_x = 24 if is_sm else 34
+        content_top = box.y + (72 if is_sm else 100)
+        content_h = dl_r.top - content_top - (22 if is_sm else 30)
+        prev_r = pygame.Rect(box.x + pad_x, content_top, box.w - pad_x * 2, content_h)
+        pygame.draw.rect(surf, card, prev_r, border_radius=12)
+        pygame.draw.rect(surf, accent, prev_r, 1, border_radius=12)
+
+        tw = 184 if is_sm else 288
+        th = 104 if is_sm else 162
+        th = min(th, max(48, prev_r.h - 24))
+        thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+        th_r = thumb.get_rect(midleft=(prev_r.x + (14 if is_sm else 22), prev_r.centery))
+        surf.blit(thumb, th_r.topleft)
+        pygame.draw.rect(surf, accent, th_r, 1)
+
+        tx = th_r.right + (14 if is_sm else 24)
+        text_max_w = max(80, prev_r.right - tx - (14 if is_sm else 20))
+        ty = th_r.y + 2
+        surf.blit(tf.render(ttl_clean[:24], True, (255, 255, 255)), (tx, ty))
+        ty += tf.get_height() + (4 if is_sm else 6)
+        surf.blit(sf.render("Installed" if is_done else "Free Download", True, (120, 245, 175)), (tx, ty))
+        ty += sf.get_height() + (8 if is_sm else 12)
+        desc = str(item.get("description") or item.get("tagline") or "Free game available from the XInitiative Store.")
+        for ln in self._wrap_checkout_text(sf, desc, text_max_w, max_lines=3 if is_sm else 4):
+            surf.blit(sf.render(ln, True, (210, 222, 240)), (tx, ty))
+            ty += sf.get_height() + 3
+        meta_list = [str(m) for m in (item.get("meta") or []) if m]
+        if meta_list and ty + sf.get_height() <= prev_r.bottom - 8:
+            surf.blit(sf.render(" * ".join(meta_list[:3]), True, (165, 184, 214)), (tx, prev_r.bottom - sf.get_height() - 10))
+
+        # Side-by-side buttons: Blue Download | Red Cancel
+        dl_foc = getattr(self, "shop_view_focus", "download") == "download"
+        can_foc = getattr(self, "shop_view_focus", "download") == "cancel"
+        is_busy = bool(getattr(self, "shop_downloading", False))
+
+        dl_bg = (58, 66, 78) if (is_done or is_busy) else (38, 122, 238)
+        dl_lbl = "Downloading..." if is_busy else ("Downloaded" if is_done else "Download")
+        pygame.draw.rect(surf, dl_bg, dl_r, border_radius=10)
+        pygame.draw.rect(surf, (255, 225, 100) if dl_foc else (138, 198, 255), dl_r, 3 if dl_foc else 1, border_radius=10)
+        self._blit_text_centered(surf, bf.render(dl_lbl, True, (255, 255, 255)), dl_r.center)
+
+        pygame.draw.rect(surf, (182, 42, 54), can_r, border_radius=10)
+        pygame.draw.rect(surf, (255, 225, 100) if can_foc else (246, 138, 146), can_r, 3 if can_foc else 1, border_radius=10)
+        self._blit_text_centered(surf, bf.render("Cancel", True, (255, 255, 255)), can_r.center)
+
+    def _install_or_download_game(self, item: dict[str, Any], bypass_view: bool = False) -> None:
         if int(item.get("price_cents", 0) or 0) > 0 and not self._is_item_owned(item):
             self._open_mock_checkout(item)
+            return
+        if int(item.get("price_cents", 0) or 0) <= 0 and not bypass_view:
+            self._open_game_view(item)
             return
         if item.get("source") == "mock_paid" and self._is_item_owned(item):
             self.set_status(f"{item['title']} is OWNED! Press X to reset test ownership.", 3.0)
@@ -4492,6 +4588,56 @@ class StationXApp:
         threading.Thread(target=_worker, daemon=True).start()
 
     def update_shop(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
+        if getattr(self, "shop_view_open", False):
+            _box, dl_r, can_r = self._game_view_rects()
+            if dl_r.collidepoint(mouse_pos):
+                self.shop_view_focus = "download"
+            elif can_r.collidepoint(mouse_pos):
+                self.shop_view_focus = "cancel"
+            for ev in events:
+                if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if dl_r.collidepoint(mouse_pos):
+                        v_item = self.shop_view_item
+                        self._close_game_view()
+                        if v_item and not self._is_shop_item_downloaded(v_item):
+                            self._install_or_download_game(v_item, bypass_view=True)
+                        return
+                    if can_r.collidepoint(mouse_pos):
+                        self._close_game_view()
+                        return
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_ESCAPE:
+                        self._close_game_view()
+                        return
+                    elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_TAB):
+                        self.shop_view_focus = "cancel" if self.shop_view_focus == "download" else "download"
+                        self.play_sfx("select")
+                    elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        if self.shop_view_focus == "cancel":
+                            self._close_game_view()
+                        else:
+                            v_item = self.shop_view_item
+                            self._close_game_view()
+                            if v_item and not self._is_shop_item_downloaded(v_item):
+                                self._install_or_download_game(v_item, bypass_view=True)
+                        return
+            acts = self.ctrl_actions
+            if "back" in acts:
+                self._close_game_view()
+                return
+            if any(a in acts for a in ("dpad_left", "dpad_right", "dpad_up", "dpad_down")):
+                self.shop_view_focus = "cancel" if self.shop_view_focus == "download" else "download"
+                self.play_sfx("select")
+            elif "confirm" in acts:
+                if self.shop_view_focus == "cancel":
+                    self._close_game_view()
+                else:
+                    v_item = self.shop_view_item
+                    self._close_game_view()
+                    if v_item and not self._is_shop_item_downloaded(v_item):
+                        self._install_or_download_game(v_item, bypass_view=True)
+                return
+            return
         if getattr(self, "shop_checkout_open", False):
             _box, _card_rects, online_r, can_r = self._checkout_rects()
             if online_r.collidepoint(mouse_pos):
@@ -4714,8 +4860,12 @@ class StationXApp:
             surf.blit(sh, sh.get_rect(center=(dest_rect.centerx + 1, dest_rect.centery + 1)))
             surf.blit(fg, fg.get_rect(center=dest_rect.center))
         else:
-            btn = pygame.transform.smoothscale(dl_img, (w, h)) if dl_img.get_size() != (w, h) else dl_img
+            btn = pygame.transform.smoothscale(buy_img, (w, h)) if buy_img.get_size() != (w, h) else buy_img
             surf.blit(btn, dest_rect.topleft)
+            sh = price_font.render("View", True, (10, 40, 20))
+            fg = price_font.render("View", True, (255, 255, 255))
+            surf.blit(sh, sh.get_rect(center=(dest_rect.centerx + 1, dest_rect.centery + 1)))
+            surf.blit(fg, fg.get_rect(center=dest_rect.center))
 
     def draw_shop(self, surf: pygame.Surface) -> None:
         bg, panel, card, accent = self._theme_colors()
@@ -4813,12 +4963,14 @@ class StationXApp:
                     self._draw_shop_action_btn(surf, item, btn_r, dl_img, dled_img, buy_img, p_font)
             surf.set_clip(None)
 
-        foot = s_font.render("Left / Right: Browse   |   A / Click: Download   |   B: Close", True, (210, 220, 238))
+        foot = s_font.render("Left / Right: Browse   |   A / Click: View / Buy   |   B: Close", True, (210, 220, 238))
         self._blit_text_centered(surf, foot, (NATIVE_W // 2, NATIVE_H - 28))
 
         self.btn_shop_close.draw(surf)
         if self.ctrl.active_device() and self.shop_close_focused:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_shop_close.rect.inflate(6, 6), 3, border_radius=10)
+        if getattr(self, "shop_view_open", False):
+            self._draw_game_view(surf)
         if getattr(self, "shop_checkout_open", False):
             self._draw_mock_checkout(surf)
 

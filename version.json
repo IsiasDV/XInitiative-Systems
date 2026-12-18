@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.98",
+  "version": "1.9.99",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.98",
-    "sha256": "abde44cd6630b42be481c0ee2167993acd3bba0801a49740ac732ac06bdc3e5d",
-    "size_bytes": 5232047
+    "version": "1.9.99",
+    "sha256": "599142441d01c40a5a77a7bcfb5724254b7a89cc54647f3a0dee1460674b862f",
+    "size_bytes": 5232907
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.98",
-    "sha256": "37678b3b0caf42e2f71ff892121cd774bd57028c315b8a841ce3238c8870d98b",
-    "size_bytes": 6871460
+    "version": "1.9.99",
+    "sha256": "d22b4e17640c21a3a48b888ec5af9f418779b6a03bf620d3421446d7b80bceff",
+    "size_bytes": 6872299
   },
-  "notes": "v1.9.98: Fix 'Account not found.' on Customize Account Save and 'Account not registered' on Friends menu. Server /api/account/update now auto-registers missing valid accounts; clients auto-register via /api/signup and retry cleanly on 404 across Customize Account, Friends, and game-launch social sync."
+  "notes": "v1.9.99: Replace Download button on free Shop games with green View button opening a Checkout-style Game Info submenu (thumbnail, title, description, tags) with side-by-side blue Download and red Cancel buttons on both FlipX and StationX."
 }
