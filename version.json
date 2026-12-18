@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.91",
+  "version": "1.9.92",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.91",
-    "sha256": "9ef9c837443af9edadb4a33d699aa3d3a36592cf03d8fa521e78a988639536a9",
-    "size_bytes": 4671660
+    "version": "1.9.92",
+    "sha256": "bff74eeb959809e2b159699058127e11293231b389b0e989c2e0e34fc87e9c1b",
+    "size_bytes": 4671916
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.91",
-    "sha256": "dc131a3e8e6bfb2c1580c22e4d37794975845d233d56da42272e48919e752894",
-    "size_bytes": 5489744
+    "version": "1.9.92",
+    "sha256": "5cad408aee62ca7813c2e037655fffe344879db6981aa34017509f30065b69b5",
+    "size_bytes": 5490001
   },
-  "notes": "v1.9.91: Fixed invisible OSK caused by inheriting SDL_VIDEODRIVER=dummy from --checkout-window, added D-pad buttons + left-stick OSK navigation, and removed deprecated joy.init() warnings."
+  "notes": "v1.9.92: Keep Stripe textbox focused via --target-hwnd + SetForegroundWindow restore on OSK launch & keystroke; dock OSK bottom-left on wide screens so the payment form stays completely uncovered."
 }
