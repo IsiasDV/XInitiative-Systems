@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.99",
+  "version": "2.0.0",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.99",
-    "sha256": "599142441d01c40a5a77a7bcfb5724254b7a89cc54647f3a0dee1460674b862f",
-    "size_bytes": 5232907
+    "version": "2.0.0",
+    "sha256": "f712317d455ed2a913502cb38b73a11538348bf623e956099ee34c6773484ca8",
+    "size_bytes": 5772316
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.99",
-    "sha256": "d22b4e17640c21a3a48b888ec5af9f418779b6a03bf620d3421446d7b80bceff",
-    "size_bytes": 6872299
+    "version": "2.0.0",
+    "sha256": "5ddfb5d8aa8be2143602dd1353d85e0c7ff16ced2a2bb95a00040ebed39c4bba",
+    "size_bytes": 8280125
   },
-  "notes": "v1.9.99: Replace Download button on free Shop games with green View button opening a Checkout-style Game Info submenu (thumbnail, title, description, tags) with side-by-side blue Download and red Cancel buttons on both FlipX and StationX."
+  "notes": "v2.0.0: Fix Endless Shot 3D placeholder thumbnail bug (stop permanently caching placeholder in load_thumb + fallback to shop_imgs/hub_<slug>.png); add Digital theme (15 cyan/violet PNGs + ThemeBg.png + HUD corner brackets) to FlipX and Mechanical theme (15 brushed steel/brass PNGs + ThemeBg.png + brass corner rivets) to StationX; symmetrical 6x2 grid of 12 themes per console."
 }

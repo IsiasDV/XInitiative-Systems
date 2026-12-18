@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "stationx"
-APP_VERSION = "1.9.99"
+APP_VERSION = "2.0.0"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1801,7 +1801,7 @@ class Assets:
         self._theme_bg_cache: pygame.Surface | None = None
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -1868,9 +1868,18 @@ class Assets:
                     surf = pygame.image.load(str(candidate)).convert_alpha()
                 except pygame.error:
                     surf = None
+            elif not str(thumb_ref).startswith(("http://", "https://")):
+                alt = SHOP_IMG_DIR / candidate.name
+                if alt.exists():
+                    try:
+                        surf = pygame.image.load(str(alt)).convert_alpha()
+                    except pygame.error:
+                        surf = None
 
         if surf is None:
+            # Never permanently cache the placeholder when a real thumbnail may finish downloading
             surf = self.img("ThumbnailShopGame.png")
+            return pygame.transform.smoothscale(surf, size)
 
         scaled = pygame.transform.smoothscale(surf, size)
         self._thumb_cache[cache_key] = scaled
@@ -3047,6 +3056,8 @@ class StationXApp:
             return (18, 13, 2), (56, 42, 10), (118, 90, 22), (255, 218, 92)
         if t == "fire":
             return (24, 6, 4), (72, 18, 10), (138, 36, 14), (255, 168, 48)
+        if t == "mechanical":
+            return (20, 22, 26), (44, 48, 56), (72, 78, 88), (218, 174, 88)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
     def _draw_theme_bg(self, surf: pygame.Surface) -> None:
@@ -3066,15 +3077,24 @@ class StationXApp:
         radius: int = 8,
         is_foc: bool = False,
     ) -> None:
-        is_fire = self.sys_settings.get("theme", "classic") == "fire"
-        pygame.draw.rect(surf, fill_col, rect, border_radius=radius)
+        cur_t = self.sys_settings.get("theme", "classic")
+        is_fire = cur_t == "fire"
+        is_mech = cur_t == "mechanical"
+        rad = 6 if is_mech else radius
+        pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
         if is_fire and rect.w > 24 and rect.h > 14:
             # Zero-allocation ember rim highlight + molten bottom flare line
             flare_col = (255, 224, 108) if is_foc else (255, 138, 42)
-            pygame.draw.line(surf, flare_col, (rect.x + radius, rect.bottom - 3), (rect.right - radius, rect.bottom - 3), 2)
-            pygame.draw.line(surf, (255, 188, 86), (rect.x + radius + 6, rect.y + 3), (rect.right - radius - 6, rect.y + 3), 1)
-        bcol = ((255, 216, 84) if is_foc else (255, 138, 42)) if is_fire else border_col
-        pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=radius)
+            pygame.draw.line(surf, flare_col, (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            pygame.draw.line(surf, (255, 188, 86), (rect.x + rad + 6, rect.y + 3), (rect.right - rad - 6, rect.y + 3), 1)
+        elif is_mech and rect.w > 26 and rect.h > 18:
+            # Zero-allocation brass rivet bolts + machined steel top sheen
+            riv = (246, 206, 118) if is_foc else (206, 162, 82)
+            pygame.draw.line(surf, (132, 142, 156), (rect.x + 12, rect.y + 3), (rect.right - 12, rect.y + 3), 1)
+            for rx, ry in ((rect.x + 8, rect.y + 8), (rect.right - 9, rect.y + 8), (rect.x + 8, rect.bottom - 9), (rect.right - 9, rect.bottom - 9)):
+                pygame.draw.circle(surf, riv, (rx, ry), 2)
+        bcol = ((255, 216, 84) if is_foc else (255, 138, 42)) if is_fire else (((246, 208, 118) if is_foc else (198, 156, 82)) if is_mech else border_col)
+        pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
         self._draw_theme_bg(surf)
@@ -4323,7 +4343,7 @@ class StationXApp:
         tw = 176 if is_sm else 256
         th = 104 if is_sm else 144
         th = min(th, prev_r.h - 24)
-        thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+        thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
         th_r = thumb.get_rect(midleft=(prev_r.x + (14 if is_sm else 18), prev_r.centery))
         surf.blit(thumb, th_r.topleft)
         pygame.draw.rect(surf, accent, th_r, 1)
@@ -4471,7 +4491,7 @@ class StationXApp:
         tw = 184 if is_sm else 288
         th = 104 if is_sm else 162
         th = min(th, max(48, prev_r.h - 24))
-        thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+        thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
         th_r = thumb.get_rect(midleft=(prev_r.x + (14 if is_sm else 22), prev_r.centery))
         surf.blit(thumb, th_r.topleft)
         pygame.draw.rect(surf, accent, th_r, 1)
@@ -4916,7 +4936,7 @@ class StationXApp:
                     card_r = pygame.Rect(sx - 16, sy - 16, 432, 396)
                     pygame.draw.rect(surf, card if is_sel else panel, card_r, border_radius=14)
                     pygame.draw.rect(surf, accent if is_sel else tuple(max(20, c // 2 + 20) for c in accent), card_r, 3 if is_sel else 1, border_radius=14)
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (400, 225))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (400, 225))
                     surf.blit(thumb, (sx, sy))
                     pygame.draw.rect(surf, accent if is_sel else card, (sx, sy, 400, 225), 2 if is_sel else 1)
                     title_surf = t_font.render(self._clean_shop_title(item), True, (255, 255, 255))
@@ -4938,7 +4958,7 @@ class StationXApp:
                     pygame.draw.rect(surf, (255, 225, 100) if is_sel else accent, r, 3 if is_sel else 1, border_radius=12)
                     tw = max(1, r.w - 28)
                     th = max(1, min(136, int(r.h * 0.58)))
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
                     surf.blit(thumb, (r.x + 14, r.y + 12))
                     ttl = self._clean_shop_title(item)[:22]
                     surf.blit(g_font.render(ttl, True, (255, 255, 255)), (r.x + 14, r.y + 20 + th))
@@ -4955,7 +4975,7 @@ class StationXApp:
                     r = self._anim_rect(f"sl_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
                     pygame.draw.rect(surf, card if is_sel else panel, r, border_radius=10)
                     pygame.draw.rect(surf, (255, 225, 100) if is_sel else accent, r, 3 if is_sel else 1, border_radius=10)
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (140, 78))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (140, 78))
                     surf.blit(thumb, thumb.get_rect(midleft=(r.x + 10, r.centery)))
                     surf.blit(l_font.render(self._clean_shop_title(item), True, (255, 255, 255)), (r.x + 168, r.centery - 12))
                     btn_r = pygame.Rect(0, 0, 116, 58)
@@ -5740,7 +5760,7 @@ class StationXApp:
         self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 130))
 
         rows = [
-            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
@@ -5981,18 +6001,16 @@ class StationXApp:
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "obsidian": 6, "nordic": 7, "crimson": 8, "pure_gold": 9, "fire": 10}.get(cur, 0)
+        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "obsidian": 6, "nordic": 7, "crimson": 8, "pure_gold": 9, "fire": 10, "mechanical": 11}.get(cur, 0)
         self.theme_close_focused = False
 
     def _theme_card_rect(self, i: int) -> pygame.Rect:
-        # 11 themes: 6 cards on row 0, 5 centered cards on row 1
+        # Symmetrical 6x2 grid (12 themes)
         cw, ch, gap = 192, 210, 14
-        if i < 6:
-            cx = 29 + i * (cw + gap)
-            cy = 176
-        else:
-            cx = 132 + (i - 6) * (cw + gap)
-            cy = 414
+        col = i % 6
+        row = i // 6
+        cx = 29 + col * (cw + gap)
+        cy = 176 + row * 238
         return pygame.Rect(cx, cy, cw, ch)
 
     def _apply_theme(self, theme_key: str) -> None:
@@ -6013,12 +6031,13 @@ class StationXApp:
             "crimson": "Crimson",
             "pure_gold": "Pure Gold",
             "fire": "Fire",
+            "mechanical": "Mechanical",
         }
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire")
+        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical")
         total = len(keys)
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
@@ -6110,7 +6129,8 @@ class StationXApp:
             ("nordic", "Nordic Frost", "Glacier & Ice", (78, 116, 152), (22, 34, 48), (214, 236, 252)),
             ("crimson", "Crimson", "Velvet Ruby", (138, 24, 48), (32, 10, 16), (246, 118, 134)),
             ("pure_gold", "Pure Gold", "Polished 24K", (236, 192, 68), (58, 42, 10), (255, 242, 168)),
-            ("fire", "Fire", "Dynamic Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
+            ("fire", "Fire", "Molten Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
+            ("mechanical", "Mechanical", "Steel & Brass", (134, 142, 154), (26, 28, 34), (222, 178, 88)),
         ]
         for i, (tkey, title, sub_txt, p_top, p_bot, p_acc) in enumerate(specs):
             r_base = self._theme_card_rect(i)

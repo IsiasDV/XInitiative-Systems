@@ -84,7 +84,7 @@ BROWSER_USER_AGENT = (
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SYSTEM_KEY = "flipx"
-APP_VERSION = "1.9.99"
+APP_VERSION = "2.0.0"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -1801,7 +1801,7 @@ class Assets:
         self._theme_bg_cache: pygame.Surface | None = None
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water", "digital") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -1868,9 +1868,18 @@ class Assets:
                     surf = pygame.image.load(str(candidate)).convert_alpha()
                 except pygame.error:
                     surf = None
+            elif not str(thumb_ref).startswith(("http://", "https://")):
+                alt = SHOP_IMG_DIR / candidate.name
+                if alt.exists():
+                    try:
+                        surf = pygame.image.load(str(alt)).convert_alpha()
+                    except pygame.error:
+                        surf = None
 
         if surf is None:
+            # Never permanently cache the placeholder when a real thumbnail may finish downloading
             surf = self.img("ThumbnailShopGame.png")
+            return pygame.transform.smoothscale(surf, size)
 
         scaled = pygame.transform.smoothscale(surf, size)
         self._thumb_cache[cache_key] = scaled
@@ -3065,6 +3074,8 @@ class FlipXApp:
             return (8, 9, 12), (24, 27, 34), (48, 54, 68), (186, 198, 214)
         if t == "water":
             return (4, 24, 48), (12, 66, 108), (22, 114, 162), (96, 228, 255)
+        if t == "digital":
+            return (6, 12, 26), (14, 26, 52), (24, 48, 86), (64, 238, 255)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
     def _draw_theme_bg(self, surf: pygame.Surface) -> None:
@@ -3084,15 +3095,25 @@ class FlipXApp:
         radius: int = 8,
         is_foc: bool = False,
     ) -> None:
-        is_water = self.sys_settings.get("theme", "classic") == "water"
-        rad = max(radius, min(rect.h // 2, 16)) if is_water else radius
+        cur_t = self.sys_settings.get("theme", "classic")
+        is_water = cur_t == "water"
+        is_digital = cur_t == "digital"
+        rad = max(radius, min(rect.h // 2, 16)) if is_water else (4 if is_digital else radius)
         pygame.draw.rect(surf, fill_col, rect, border_radius=rad)
         if is_water and rect.w > 18 and rect.h > 14:
             # Zero-allocation bubble-esque top specular arc + droplet highlight
             gloss_col = (210, 252, 255) if is_foc else (142, 232, 252)
             pygame.draw.line(surf, gloss_col, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
             pygame.draw.circle(surf, (235, 255, 255), (rect.x + max(8, rad // 2 + 4), rect.y + 6), 2)
-        bcol = ((155, 248, 255) if is_foc else (105, 224, 255)) if is_water else border_col
+        elif is_digital and rect.w > 20 and rect.h > 14:
+            # Zero-allocation cyber HUD corner bracket ticks
+            tk = min(10, rect.h // 3)
+            tc = (145, 102, 255) if is_foc else (68, 242, 255)
+            pygame.draw.line(surf, tc, (rect.x + 2, rect.y + 2), (rect.x + 2 + tk, rect.y + 2), 2)
+            pygame.draw.line(surf, tc, (rect.x + 2, rect.y + 2), (rect.x + 2, rect.y + 2 + tk), 2)
+            pygame.draw.line(surf, tc, (rect.right - 2 - tk, rect.bottom - 2), (rect.right - 2, rect.bottom - 2), 2)
+            pygame.draw.line(surf, tc, (rect.right - 2, rect.bottom - 2 - tk), (rect.right - 2, rect.bottom - 2), 2)
+        bcol = ((155, 248, 255) if is_foc else (105, 224, 255)) if is_water else (((170, 128, 255) if is_foc else (64, 238, 255)) if is_digital else border_col)
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
@@ -4337,7 +4358,7 @@ class FlipXApp:
         tw = 176 if is_sm else 256
         th = 104 if is_sm else 144
         th = min(th, prev_r.h - 24)
-        thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+        thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
         th_r = thumb.get_rect(midleft=(prev_r.x + (14 if is_sm else 18), prev_r.centery))
         surf.blit(thumb, th_r.topleft)
         pygame.draw.rect(surf, accent, th_r, 1)
@@ -4485,7 +4506,7 @@ class FlipXApp:
         tw = 184 if is_sm else 288
         th = 104 if is_sm else 162
         th = min(th, max(48, prev_r.h - 24))
-        thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+        thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
         th_r = thumb.get_rect(midleft=(prev_r.x + (14 if is_sm else 22), prev_r.centery))
         surf.blit(thumb, th_r.topleft)
         pygame.draw.rect(surf, accent, th_r, 1)
@@ -4930,7 +4951,7 @@ class FlipXApp:
                     card_r = pygame.Rect(sx - 10, sy - 10, 260, 248)
                     pygame.draw.rect(surf, card if is_sel else panel, card_r, border_radius=12)
                     pygame.draw.rect(surf, accent if is_sel else tuple(max(20, c // 2 + 20) for c in accent), card_r, 2 if is_sel else 1, border_radius=12)
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (240, 135))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (240, 135))
                     surf.blit(thumb, (sx, sy))
                     pygame.draw.rect(surf, accent if is_sel else card, (sx, sy, 240, 135), 2 if is_sel else 1)
                     title_surf = h_tfont.render(self._clean_shop_title(item)[:22], True, (255, 255, 255))
@@ -4952,7 +4973,7 @@ class FlipXApp:
                     pygame.draw.rect(surf, (255, 225, 100) if is_sel else accent, r, 3 if is_sel else 1, border_radius=12)
                     tw = max(1, r.w - 20)
                     th = max(1, min(82, int(r.h * 0.52)))
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (tw, th))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (tw, th))
                     surf.blit(thumb, (r.x + 10, r.y + 8))
                     ttl = self._clean_shop_title(item)[:20]
                     surf.blit(g_font.render(ttl, True, (255, 255, 255)), (r.x + 10, r.y + 12 + th))
@@ -4969,7 +4990,7 @@ class FlipXApp:
                     r = self._anim_rect(f"sl_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
                     pygame.draw.rect(surf, card if is_sel else panel, r, border_radius=10)
                     pygame.draw.rect(surf, (255, 225, 100) if is_sel else accent, r, 3 if is_sel else 1, border_radius=10)
-                    thumb = self.assets.load_thumb(item.get("thumb", ""), (96, 54))
+                    thumb = self.assets.load_thumb(item.get("thumb") or str(SHOP_IMG_DIR / f"hub_{_slugify(item.get('id') or item.get('title') or '')}.png"), (96, 54))
                     surf.blit(thumb, thumb.get_rect(midleft=(r.x + 10, r.centery)))
                     surf.blit(l_font.render(self._clean_shop_title(item)[:26], True, (255, 255, 255)), (r.x + 118, r.centery - 9))
                     btn_r = pygame.Rect(0, 0, 84, 42)
@@ -5754,7 +5775,7 @@ class FlipXApp:
         self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 92))
 
         rows = [
-            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'sunset': 'Sunset', 'mint': 'Mint', 'arcade': 'Arcade', 'dark_silver': 'Dark Silver', 'water': 'Water' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'sunset': 'Sunset', 'mint': 'Mint', 'arcade': 'Arcade', 'dark_silver': 'Dark Silver', 'water': 'Water', 'digital': 'Digital' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
@@ -5994,18 +6015,16 @@ class FlipXApp:
         self.scene = "THEME"
         self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 10, 2)
         cur = str(self.sys_settings.get("theme", "classic"))
-        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "sunset": 6, "mint": 7, "arcade": 8, "dark_silver": 9, "water": 10}.get(cur, 0)
+        self.theme_focus_idx = {"classic": 0, "dark": 1, "bright": 2, "sleek": 3, "stylish": 4, "emptiness": 5, "sunset": 6, "mint": 7, "arcade": 8, "dark_silver": 9, "water": 10, "digital": 11}.get(cur, 0)
         self.theme_close_focused = False
 
     def _theme_card_rect(self, i: int) -> pygame.Rect:
-        # 11 themes: 6 cards on row 0, 5 centered cards on row 1
+        # Symmetrical 6x2 grid (12 themes)
         cw, ch, gap = 96, 138, 6
-        if i < 6:
-            cx = 17 + i * (cw + gap)
-            cy = 128
-        else:
-            cx = 68 + (i - 6) * (cw + gap)
-            cy = 284
+        col = i % 6
+        row = i // 6
+        cx = 17 + col * (cw + gap)
+        cy = 128 + row * 156
         return pygame.Rect(cx, cy, cw, ch)
 
     def _apply_theme(self, theme_key: str) -> None:
@@ -6026,12 +6045,13 @@ class FlipXApp:
             "arcade": "Arcade",
             "dark_silver": "Dark Silver",
             "water": "Water",
+            "digital": "Digital",
         }
         self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water")
+        keys = ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "sunset", "mint", "arcade", "dark_silver", "water", "digital")
         total = len(keys)
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
@@ -6123,7 +6143,8 @@ class FlipXApp:
             ("mint", "Mint", "Seafoam", (42, 148, 128), (14, 42, 40), (168, 244, 224)),
             ("arcade", "Arcade", "Neon Cyber", (168, 38, 186), (20, 12, 48), (72, 238, 255)),
             ("dark_silver", "Dark Silver", "Dark Chrome", (118, 126, 140), (16, 18, 24), (222, 230, 242)),
-            ("water", "Water", "Dynamic Aqua", (32, 188, 242), (8, 54, 96), (156, 244, 255)),
+            ("water", "Water", "Aqua Bubble", (32, 188, 242), (8, 54, 96), (156, 244, 255)),
+            ("digital", "Digital", "Cyber Grid", (64, 232, 255), (10, 18, 42), (168, 92, 255)),
         ]
         for i, (tkey, title, sub, p_top, p_bot, p_acc) in enumerate(specs):
             r = self._theme_card_rect(i)
