@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.1",
-    "sha256": "e382a7937cc8005a6b15fd487f9d0feca530c84145509246143218fcc856976e",
-    "size_bytes": 4661105
+    "version": "1.9.2",
+    "sha256": "f059a415afc3794c66a22c2057b643364a93bee977a3695dff48f36ea51fc097",
+    "size_bytes": 4661962
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.1",
-    "sha256": "84f5c8d8e6729faed27baaa792f6ae54eb5f5232574058b8c017c6db158669da",
-    "size_bytes": 5477667
+    "version": "1.9.2",
+    "sha256": "b6e83d7d6186c895ec3cd43b0a5fc6916e7ec1de675363bf0afe0740cd3d613b",
+    "size_bytes": 5478535
   },
-  "notes": "v1.9.1: Wired optional Stripe Test/Live Checkout via server environment variables (keeping Mock Checkout fallback)."
+  "notes": "v1.9.2: Double-payment protection (409 already_owned check, 5-min active session reuse, Stripe Idempotency-Key, UI busy/owned guards)."
 }

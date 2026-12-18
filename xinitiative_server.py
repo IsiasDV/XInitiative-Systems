@@ -127,7 +127,31 @@ def _stripe_mode() -> str:
     return "mock"
 
 
-def _stripe_api_request(method: str, endpoint: str, form_data: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
+_ACTIVE_STRIPE_SESSIONS: dict[tuple[int, str], dict[str, Any]] = {}
+_CHECKOUT_LOCK = threading.Lock()
+
+
+def _user_owns_game(uid: int, game_id: str) -> dict[str, Any] | None:
+    if not game_id:
+        return None
+    with _DB_LOCK:
+        conn = get_conn()
+        try:
+            row = conn.execute(
+                "SELECT game_id, receipt_id, mode, created_at FROM entitlements WHERE unique_id = ? AND game_id = ?",
+                (uid, game_id),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+
+def _stripe_api_request(
+    method: str,
+    endpoint: str,
+    form_data: dict[str, str] | None = None,
+    idempotency_key: str | None = None,
+) -> tuple[int, dict[str, Any]]:
     import base64 as _b64, urllib.request as _ur, urllib.parse as _up, urllib.error as _ue
     sk = _stripe_secret_key()
     if not sk:
@@ -137,6 +161,8 @@ def _stripe_api_request(method: str, endpoint: str, form_data: dict[str, str] | 
     body = _up.urlencode(form_data).encode("utf-8") if form_data is not None else None
     req = _ur.Request(url, data=body, method=method)
     req.add_header("Authorization", f"Basic {auth}")
+    if idempotency_key:
+        req.add_header("Idempotency-Key", idempotency_key)
     if body is not None:
         req.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
@@ -767,6 +793,16 @@ class XInitHandler(BaseHTTPRequestHandler):
             if len(raw_card) < 12 or len(raw_card) > 19:
                 self._send_json(400, {"ok": False, "status": "invalid", "error": "Enter a valid test card number (12-19 digits)."})
                 return
+            owned_row = _user_owns_game(uid, game_id)
+            if owned_row:
+                self._send_json(409, {
+                    "ok": False,
+                    "already_owned": True,
+                    "status": "already_owned",
+                    "receipt_id": owned_row.get("receipt_id", ""),
+                    "error": "Already owned — no duplicate charge was made.",
+                })
+                return
             last4 = raw_card[-4:]
             now = time.time()
             receipt_id = f"mock_{_uuid.uuid4().hex[:10]}"
@@ -824,6 +860,8 @@ class XInitHandler(BaseHTTPRequestHandler):
                     conn.commit()
                 finally:
                     conn.close()
+            with _CHECKOUT_LOCK:
+                _ACTIVE_STRIPE_SESSIONS.pop((uid, game_id), None)
             self._send_json(200, {"ok": True, "game_id": game_id})
             return
 
@@ -854,7 +892,38 @@ class XInitHandler(BaseHTTPRequestHandler):
                 "success_url": f"{base_url}/api/store/stripe-success?session_id={{CHECKOUT_SESSION_ID}}&uid={uid}&game_id={game_id}",
                 "cancel_url": f"{base_url}/api/store/stripe-cancel",
             }
-            st_c, sess = _stripe_api_request("POST", "/v1/checkout/sessions", form)
+            owned_row = _user_owns_game(uid, game_id)
+            if owned_row:
+                self._send_json(409, {
+                    "ok": False,
+                    "already_owned": True,
+                    "receipt_id": owned_row.get("receipt_id", ""),
+                    "error": "Already owned — no duplicate charge was made.",
+                })
+                return
+            now_ts = time.time()
+            sess_key = (uid, game_id)
+            with _CHECKOUT_LOCK:
+                cached = _ACTIVE_STRIPE_SESSIONS.get(sess_key)
+                if cached and (now_ts - float(cached.get("ts", 0))) < 300 and cached.get("checkout_url"):
+                    self._send_json(200, {
+                        "ok": True,
+                        "reused": True,
+                        "session_id": cached.get("session_id", ""),
+                        "checkout_url": cached.get("checkout_url", ""),
+                        "mode": cached.get("mode", _stripe_mode()),
+                    })
+                    return
+                bucket = int(now_ts // 300)
+                idem_key = f"xinit-checkout-{uid}-{game_id}-{bucket}"
+                st_c, sess = _stripe_api_request("POST", "/v1/checkout/sessions", form, idempotency_key=idem_key)
+                if st_c in (200, 201) and sess.get("url"):
+                    _ACTIVE_STRIPE_SESSIONS[sess_key] = {
+                        "ts": now_ts,
+                        "session_id": sess.get("id", ""),
+                        "checkout_url": sess.get("url", ""),
+                        "mode": _stripe_mode(),
+                    }
             if st_c in (200, 201) and sess.get("url"):
                 self._send_json(200, {
                     "ok": True,
