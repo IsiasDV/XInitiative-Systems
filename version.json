@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.92",
+  "version": "1.9.93",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.92",
-    "sha256": "bff74eeb959809e2b159699058127e11293231b389b0e989c2e0e34fc87e9c1b",
-    "size_bytes": 4671916
+    "version": "1.9.93",
+    "sha256": "7f6cc40fe55b90fb1f39b297e44b71b9962bdbe98b12373c39f0b4a8ec7ba871",
+    "size_bytes": 4672361
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.92",
-    "sha256": "5cad408aee62ca7813c2e037655fffe344879db6981aa34017509f30065b69b5",
-    "size_bytes": 5490001
+    "version": "1.9.93",
+    "sha256": "45b7fa8699fc6c961121b3107ddf64a4c360a1b3f18c6ff0e88f5f71d43d8dca",
+    "size_bytes": 5490445
   },
-  "notes": "v1.9.92: Keep Stripe textbox focused via --target-hwnd + SetForegroundWindow restore on OSK launch & keystroke; dock OSK bottom-left on wide screens so the payment form stays completely uncovered."
+  "notes": "v1.9.93: Keep OSK permanently visible above borderless Stripe checkout while keeping the textbox focused (GWLP_HWNDPARENT owner link, 64-bit safe ctypes HWND argtypes, SWP_FRAMECHANGED commit, and re-asserting HWND_TOPMOST strictly after SetForegroundWindow). X button backspace also routes through focus-lock."
 }
