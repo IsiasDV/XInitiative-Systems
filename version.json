@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.9.75",
+  "version": "1.9.8",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.9.75",
-    "sha256": "0f938d086e61ffe806b6a19d71c16409c839841bdbe8a1a640f0872367ee399c",
-    "size_bytes": 4669896
+    "version": "1.9.8",
+    "sha256": "2b3b4b3605aabb344a8957d54d1c6d05901e6ff4a666f37a656783d0311754ba",
+    "size_bytes": 4671428
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.9.75",
-    "sha256": "22fc0157289401aeeac857257e15c7dcdce3fab5331aa11cf9acb4335f4a8553",
-    "size_bytes": 5487979
+    "version": "1.9.8",
+    "sha256": "c674d3b17576204debd6f0124998f7de53f8d083291087da74f13c735ec2190f",
+    "size_bytes": 5489510
   },
-  "notes": "v1.9.75: Fixed Pay Online / Cancel checkout button focus, hover, keyboard/controller selection, and live config check on both systems."
+  "notes": "v1.9.8: Upgraded embedded Checkout window with virtual pointer cursor, bottom console button bar, glowing focus rings, LB/RB scroll, and full OSK with CAPS & live preview."
 }
