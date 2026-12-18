@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.3",
-    "sha256": "b32bc9fb420e4208fb9175c221dcd2b5ff741b282ac8e2f5b38efb6a042a8b94",
-    "size_bytes": 6516107
+    "version": "2.0.4",
+    "sha256": "06a29c977e7e9916b1ba1c88a73490632fa498aaed52109549e4de6680c719d6",
+    "size_bytes": 6516147
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.3",
-    "sha256": "68f5da3dce6ec7342d23a015c83dc9b7f4a662b2c52f74b526d0c3c72cd49e6e",
-    "size_bytes": 9438949
+    "version": "2.0.4",
+    "sha256": "e6a96e53c8ed1e48835b324a337216e53d79426fce635803658b24a2f1bc4fc7",
+    "size_bytes": 9439016
   },
-  "notes": "v2.0.3: Add 'Colorful Themes' row (row 3) to both FlipX and StationX with 6 shared, unique colorful themes (Lime Pulse, Bubblegum, Sunbeam, Lavender, Peach Sorbet, Sky Pop), full HQ 15-PNG texture sets per theme on StationX and native assets on FlipX, plus vertical scrollbar indicator for scrolling between the 3 theme rows."
+  "notes": "v2.0.4: Fix Theme menu Close button click-through bug (ignore clicks on Close button or outside scroll clip_rect so scrolled-off Classic/top-row cards never activate); tighten 4 FlipX colorful theme subtitles so text fits cleanly inside cards; update boot auto-updater on both consoles to check online FIRST (GitHub Releases -> raw version.json -> server) before falling back to local files."
 }

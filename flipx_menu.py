@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.0.4"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -6099,11 +6099,11 @@ class FlipXApp:
         ]),
         ("Colorful Themes", [
             ("lime_pulse", "Lime Pulse", "Electric Lime", (108, 212, 36), (16, 48, 18), (208, 255, 98)),
-            ("bubblegum", "Bubblegum", "Hot Pink & Berry", (238, 78, 156), (64, 16, 44), (255, 196, 228)),
+            ("bubblegum", "Bubblegum", "Hot Pink", (238, 78, 156), (64, 16, 44), (255, 196, 228)),
             ("sunbeam", "Sunbeam", "Lemon Citrus", (244, 212, 34), (64, 52, 10), (255, 248, 152)),
-            ("lavender", "Lavender", "Lilac & Periwinkle", (148, 124, 244), (40, 30, 82), (222, 212, 255)),
-            ("peach_sorbet", "Peach Sorbet", "Apricot & Melon", (248, 146, 94), (74, 30, 20), (255, 228, 186)),
-            ("sky_pop", "Sky Pop", "Cerulean & Cloud", (62, 178, 250), (18, 56, 102), (222, 246, 255)),
+            ("lavender", "Lavender", "Lilac Glow", (148, 124, 244), (40, 30, 82), (222, 212, 255)),
+            ("peach_sorbet", "Peach Sorbet", "Apricot", (248, 146, 94), (74, 30, 20), (255, 228, 186)),
+            ("sky_pop", "Sky Pop", "Sky Blue", (62, 178, 250), (18, 56, 102), (222, 246, 255)),
         ]),
     ]
 
@@ -6229,8 +6229,14 @@ class FlipXApp:
                 max_scroll = max(0.0, float(content_h - (NATIVE_H - 112 - 16)))
                 self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y - ev.y * 36.0))
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if self.btn_theme_close.rect.collidepoint(mouse_pos):
+                    continue
+                _clip_r = pygame.Rect(0, 106, NATIVE_W, NATIVE_H - 106)
+                if not _clip_r.collidepoint(mouse_pos):
+                    continue
                 for i, tk in enumerate(keys):
-                    if self._theme_card_rect(i).collidepoint(mouse_pos):
+                    _cr = self._theme_card_rect(i)
+                    if _cr.colliderect(_clip_r) and _cr.collidepoint(mouse_pos):
                         self.theme_close_focused = False
                         self.theme_focus_idx = i
                         self._apply_theme(tk)
@@ -7870,23 +7876,24 @@ class FlipXApp:
 
         def _worker() -> None:
             try:
-                # 1) Fast check for local XInitiative_GitHub_Repo.zip or system ZIP
-                self.upd_status = "Checking for local repo update..."
-                self.upd_detail = "Looking for XInitiative_GitHub_Repo.zip"
-                self.upd_progress = 0.25
-                local_cand = self._find_quick_local_update()
-                if local_cand is not None:
-                    self.upd_prompt_item = local_cand
-                    self.upd_prompt_idx = 0
-                    self.upd_status = f"Verified update ready: v{local_cand['version']}"
-                    self.upd_detail = f"{local_cand['source']} | SHA {local_cand['sha256'][:8]}"
-                    self.upd_progress = 1.0
-                    return
+                def _try_local_fallback() -> bool:
+                    self.upd_status = "Checking for local repo update..."
+                    self.upd_detail = "Looking for XInitiative_GitHub_Repo.zip"
+                    self.upd_progress = 0.65
+                    local_cand = self._find_quick_local_update()
+                    if local_cand is not None:
+                        self.upd_prompt_item = local_cand
+                        self.upd_prompt_idx = 0
+                        self.upd_status = f"Verified update ready: v{local_cand['version']}"
+                        self.upd_detail = f"{local_cand['source']} | SHA {local_cand['sha256'][:8]}"
+                        self.upd_progress = 1.0
+                        return True
+                    return False
 
-                # 2) Online check (GitHub Releases -> raw version.json -> server fallback)
+                # 1) Online check FIRST (GitHub Releases -> raw version.json -> server fallback)
                 self.upd_status = "Checking online for updates..."
                 self.upd_detail = f"{GITHUB_REPO or SERVER_URL}"
-                self.upd_progress = 0.5
+                self.upd_progress = 0.25
                 info = None
                 dl_url = ""
 
@@ -7944,6 +7951,8 @@ class FlipXApp:
                         if srv_info.get("available"):
                             dl_url = f"{SERVER_URL}{srv_info.get('download_url') or f'/api/updates/{SYSTEM_KEY}/download'}"
                     else:
+                        if _try_local_fallback():
+                            return
                         self.upd_status = "No update found - starting system..."
                         self.upd_detail = f"Running FlipX v{APP_VERSION}"
                         self.upd_progress = 1.0
@@ -7951,6 +7960,8 @@ class FlipXApp:
                         return
 
                 if not info.get("available") or not dl_url:
+                    if _try_local_fallback():
+                        return
                     self.upd_status = f"FlipX is up to date!"
                     self.upd_detail = f"Version v{APP_VERSION}"
                     self.upd_progress = 1.0
@@ -7960,6 +7971,8 @@ class FlipXApp:
                 remote_ver = str(info.get("version") or APP_VERSION)
                 remote_sha = str(info.get("sha256") or "")
                 if not self._is_newer_ver(remote_ver, APP_VERSION):
+                    if _try_local_fallback():
+                        return
                     self.upd_status = "Up to date - skipping updater..."
                     self.upd_detail = f"Version v{APP_VERSION}"
                     self.upd_progress = 1.0
