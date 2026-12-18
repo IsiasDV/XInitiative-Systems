@@ -1,17 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "2.0.5",
-    "sha256": "00799f28a918349148d072dfc2d7c3274ec10c693fda9cfba7af25db49c48ca6",
-    "size_bytes": 7835505
+    "version": "2.0.6",
+    "sha256": "2e410c7ec8971a914cda67023eb79ddca99bd1994a2ef7fcd754c4fd6bc79a27",
+    "size_bytes": 7836834
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "2.0.5",
-    "sha256": "84fe2e89aae8628bd433d5bbccfef7aaa4730da450759d6faef520063ee989c9",
-    "size_bytes": 13345350
+    "version": "2.0.6",
+    "sha256": "b38e99d7825244ec94b61379b9a7d3c0a2688d88425cdcef9c25afaed0a10026",
+    "size_bytes": 13346664
   },
-  "notes": "v2.0.5: Upgrade all remaining Unique Themes to full dynamic themes with native-res static ThemeBg.png wallpapers and zero-allocation card accents \u2014 FlipX: Sunset, Mint, Arcade, Dark Silver (640x480); StationX: Obsidian Gold, Nordic Frost, Crimson, Pure Gold (1280x720 HQ)."
+  "notes": "v2.0.6: Add background auto-game-update for installed games on both FlipX and StationX. On entering Home, consoles automatically sync updated metadata, versions, thumbnails, and optional game logos from hub game.json/updates.json (e.g. Rise of Lyric) and itch.io og:image (e.g. Endless Shot 3D) using SHA-256 diffing with live cache invalidation and Home carousel logo display."
 }

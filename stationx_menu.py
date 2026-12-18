@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.0.5"
+APP_VERSION = "2.0.6"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1354,6 +1354,8 @@ def _load_hub_registry() -> list[dict[str, Any]]:
             "price_cents": int(raw.get("price_cents", 0) or 0),
             "currency": str(raw.get("currency", "USD")).strip().upper(),
             "thumb": str(raw.get("thumb", "")).strip(),
+            "logo": str(raw.get("logo", "")).strip(),
+            "version": str(raw.get("version", "")).strip(),
         })
     return merged
 
@@ -1392,6 +1394,25 @@ def _ensure_hub_thumbnail(item: dict[str, Any]) -> str:
         return ""
 
 
+def _download_asset_if_changed(url: str, dest_path: Path, timeout: int = 6) -> bool:
+    """Download url to dest_path only if content differs by SHA-256. Returns True if updated."""
+    import hashlib
+    data = _http_get(url, timeout=timeout)
+    if not data or len(data) < 128:
+        return False
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    new_sha = hashlib.sha256(data).hexdigest()
+    if dest_path.exists():
+        try:
+            old_sha = hashlib.sha256(dest_path.read_bytes()).hexdigest()
+            if old_sha == new_sha:
+                return False
+        except Exception:
+            pass
+    dest_path.write_bytes(data)
+    return True
+
+
 def sync_hub_storefront() -> list[dict[str, Any]]:
     registry = _load_hub_registry()
     storefront: list[dict[str, Any]] = []
@@ -1400,6 +1421,7 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
         src_kind = str(entry.get("source", "hub")).strip()
         entry["source"] = src_kind
         hub_url = str(entry.get("hub_url", "")).strip().rstrip("/")
+        slug_id = _slugify(entry["id"])
         if src_kind == "itch_single" and entry.get("url"):
             try:
                 page_html = _http_get(str(entry["url"]), timeout=5).decode("utf-8", errors="replace")
@@ -1407,10 +1429,23 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                 if m_og:
                     og_url = m_og.group(1).strip()
                     if og_url.startswith("http"):
-                        SHOP_IMG_DIR.mkdir(parents=True, exist_ok=True)
-                        tpath = SHOP_IMG_DIR / f"hub_{_slugify(entry['id'])}.png"
-                        tpath.write_bytes(_http_get(og_url, timeout=5))
-                        entry["thumb"] = str(tpath)
+                        tpath = SHOP_IMG_DIR / f"hub_{slug_id}.png"
+                        try:
+                            if _download_asset_if_changed(og_url, tpath, timeout=6):
+                                entry["_thumb_updated"] = True
+                            if tpath.exists():
+                                entry["thumb"] = str(tpath)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+        if entry.get("logo") and str(entry["logo"]).startswith(("http://", "https://")):
+            lpath = SHOP_IMG_DIR / f"logo_{slug_id}.png"
+            try:
+                if _download_asset_if_changed(str(entry["logo"]).strip(), lpath, timeout=6):
+                    entry["_logo_updated"] = True
+                if lpath.exists():
+                    entry["logo"] = str(lpath)
             except Exception:
                 pass
         if hub_url:
@@ -1426,6 +1461,8 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                         entry["url"] = str(gj["playUrl"]).strip()
                     if gj.get("status"):
                         entry["status"] = str(gj["status"]).strip()
+                    if gj.get("version"):
+                        entry["version"] = str(gj["version"]).strip()
                     if isinstance(gj.get("meta"), list):
                         entry["meta"] = [str(x) for x in gj["meta"][:4]]
                     if gj.get("downloadUrl"):
@@ -1433,10 +1470,23 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                     if gj.get("thumbnail"):
                         tu = str(gj["thumbnail"]).strip()
                         if tu.startswith("http"):
-                            tpath = SHOP_IMG_DIR / f"hub_{_slugify(entry['id'])}.png"
+                            tpath = SHOP_IMG_DIR / f"hub_{slug_id}.png"
                             try:
-                                tpath.write_bytes(_http_get(tu, timeout=5))
-                                entry["thumb"] = str(tpath)
+                                if _download_asset_if_changed(tu, tpath, timeout=6):
+                                    entry["_thumb_updated"] = True
+                                if tpath.exists():
+                                    entry["thumb"] = str(tpath)
+                            except Exception:
+                                pass
+                    if gj.get("logo"):
+                        lu = str(gj["logo"]).strip()
+                        if lu.startswith("http"):
+                            lpath = SHOP_IMG_DIR / f"logo_{slug_id}.png"
+                            try:
+                                if _download_asset_if_changed(lu, lpath, timeout=6):
+                                    entry["_logo_updated"] = True
+                                if lpath.exists():
+                                    entry["logo"] = str(lpath)
                             except Exception:
                                 pass
             except Exception:
@@ -1927,6 +1977,40 @@ class Assets:
         scaled = pygame.transform.smoothscale(surf, size)
         self._thumb_cache[cache_key] = scaled
         return scaled
+
+    def invalidate_thumb_cache(self, path_ref: str) -> None:
+        if not path_ref:
+            return
+        name = Path(path_ref).name
+        stale = [k for k in self._thumb_cache if path_ref in k or (name and name in k)]
+        for k in stale:
+            self._thumb_cache.pop(k, None)
+
+    def load_logo(self, logo_ref: str, max_size: tuple[int, int]) -> pygame.Surface | None:
+        if not logo_ref:
+            return None
+        cache_key = f"__logo__|{logo_ref}|{max_size[0]}x{max_size[1]}"
+        if cache_key in self._thumb_cache:
+            return self._thumb_cache[cache_key]
+        candidate = Path(logo_ref)
+        if not candidate.is_absolute():
+            candidate = BASE_DIR / logo_ref
+        if not candidate.exists():
+            alt = SHOP_IMG_DIR / candidate.name
+            candidate = alt if alt.exists() else candidate
+        if not candidate.exists():
+            return None
+        try:
+            raw = pygame.image.load(str(candidate)).convert_alpha()
+            rw, rh = raw.get_size()
+            if rw <= 0 or rh <= 0:
+                return None
+            scale = min(max_size[0] / float(rw), max_size[1] / float(rh))
+            scaled = pygame.transform.smoothscale(raw, (max(1, int(rw * scale)), max(1, int(rh * scale))))
+            self._thumb_cache[cache_key] = scaled
+            return scaled
+        except Exception:
+            return None
 
 
 
@@ -2576,6 +2660,62 @@ class StationXApp:
         self.installed_games = load_json(INSTALLED_GAMES_FILE, [])
         self.account = load_json(ACCOUNT_FILE, {})
         self._init_home()
+        if not getattr(self, "_auto_game_upd_started", False):
+            self._auto_game_upd_started = True
+            self._start_auto_game_update()
+
+    def _start_auto_game_update(self) -> None:
+        """Background sync for installed games: pulls new thumbnails, logos, URLs, and version info."""
+        def _w() -> None:
+            try:
+                storefront = sync_hub_storefront()
+                if not storefront:
+                    return
+                by_id = {str(s.get("id", "")).strip(): s for s in storefront if s.get("id")}
+                by_hub = {str(s.get("hub_url", "")).strip().rstrip("/"): s for s in storefront if s.get("hub_url")}
+                by_url = {str(s.get("url", "")).strip().rstrip("/"): s for s in storefront if s.get("url")}
+                by_slug = {_slugify(str(s.get("title", ""))): s for s in storefront if s.get("title")}
+
+                games = load_json(INSTALLED_GAMES_FILE, [])
+                if not isinstance(games, list) or not games:
+                    return
+                updated_count = 0
+                for g in games:
+                    if not isinstance(g, dict):
+                        continue
+                    match = (
+                        by_id.get(str(g.get("id", "")).strip())
+                        or by_hub.get(str(g.get("hub_url", "")).strip().rstrip("/"))
+                        or by_url.get(str(g.get("url", "")).strip().rstrip("/"))
+                        or by_slug.get(_slugify(str(g.get("title", ""))))
+                    )
+                    if not match:
+                        continue
+                    changed = False
+                    for fld in ("title", "description", "url", "hub_url", "status", "meta", "thumb", "logo", "version", "latest_update"):
+                        val = match.get(fld)
+                        if val in (None, "", []):
+                            continue
+                        if g.get(fld) != val:
+                            g[fld] = val
+                            changed = True
+                    if match.get("_thumb_updated") and match.get("thumb"):
+                        self.assets.invalidate_thumb_cache(str(match["thumb"]))
+                        changed = True
+                    if match.get("_logo_updated") and match.get("logo"):
+                        self.assets.invalidate_thumb_cache(str(match["logo"]))
+                        changed = True
+                    if changed:
+                        updated_count += 1
+
+                if updated_count > 0:
+                    save_json(INSTALLED_GAMES_FILE, games)
+                    self.installed_games = games
+                    noun = "game" if updated_count == 1 else "games"
+                    self.set_status(f"Updated {updated_count} installed {noun} (art & info).", 3.0)
+            except Exception:
+                pass
+        threading.Thread(target=_w, daemon=True).start()
 
     def _launch_game(self, game: dict[str, Any]) -> None:
         self.play_sfx("game_start")
@@ -3224,8 +3364,12 @@ class StationXApp:
             surf.blit(box, (int(self.home_box_x.value()), int(self.home_box_y.value())))
 
             sel_game = self.installed_games[self.home_selected_idx]
-            gt_surf = title_font.render(sel_game.get("title", "Unknown"), True, (245, 248, 255))
-            surf.blit(gt_surf, gt_surf.get_rect(center=(NATIVE_W // 2, dock_top - 30)))
+            _logo_s = self.assets.load_logo(str(sel_game.get("logo", "")), (340, 60))
+            if _logo_s is not None:
+                surf.blit(_logo_s, _logo_s.get_rect(center=(NATIVE_W // 2, dock_top - 30)))
+            else:
+                gt_surf = title_font.render(sel_game.get("title", "Unknown"), True, (245, 248, 255))
+                surf.blit(gt_surf, gt_surf.get_rect(center=(NATIVE_W // 2, dock_top - 30)))
         elif hlay == "grid":
             g_font = self.assets.font("Roboto-Regular.ttf", 14)
             surf.set_clip(pygame.Rect(0, 186, NATIVE_W, 428))
