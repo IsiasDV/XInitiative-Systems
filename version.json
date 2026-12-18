@@ -1,16 +1,17 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "1.8.8",
+  "version": "1.9.1",
   "flipx": {
     "filename": "FlipX_Python.zip",
-    "version": "1.8.8",
-    "sha256": "aa12a51f8d21e426207a89a1eb05ba144cc5ceb2c496eb039603c27573a8f93e",
-    "size_bytes": 4654154
+    "version": "1.9.1",
+    "sha256": "e382a7937cc8005a6b15fd487f9d0feca530c84145509246143218fcc856976e",
+    "size_bytes": 4661105
   },
   "stationx": {
     "filename": "StationX_Python.zip",
-    "version": "1.8.8",
-    "sha256": "03256606deb15dfa1b48988169ef9271c304174ba8262ff1fd4060e236d939b3",
-    "size_bytes": 5470694
-  }
+    "version": "1.9.1",
+    "sha256": "84f5c8d8e6729faed27baaa792f6ae54eb5f5232574058b8c017c6db158669da",
+    "size_bytes": 5477667
+  },
+  "notes": "v1.9.1: Wired optional Stripe Test/Live Checkout via server environment variables (keeping Mock Checkout fallback)."
 }

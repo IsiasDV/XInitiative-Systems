@@ -88,6 +88,105 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
+
+def _load_local_env() -> None:
+    env_p = Path(__file__).resolve().parent / ".env"
+    if not env_p.exists():
+        return
+    try:
+        for raw_line in env_p.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k and k not in os.environ:
+                os.environ[k] = v
+    except Exception:
+        pass
+
+
+_load_local_env()
+
+
+def _stripe_secret_key() -> str:
+    return os.environ.get("STRIPE_SECRET_KEY", "").strip()
+
+
+def _stripe_webhook_secret() -> str:
+    return os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+
+
+def _stripe_mode() -> str:
+    sk = _stripe_secret_key()
+    if sk.startswith("sk_live_") or sk.startswith("rk_live_"):
+        return "stripe_live"
+    if sk.startswith("sk_test_") or sk.startswith("rk_test_"):
+        return "stripe_test"
+    return "mock"
+
+
+def _stripe_api_request(method: str, endpoint: str, form_data: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
+    import base64 as _b64, urllib.request as _ur, urllib.parse as _up, urllib.error as _ue
+    sk = _stripe_secret_key()
+    if not sk:
+        return 503, {"error": {"message": "STRIPE_SECRET_KEY is not configured on the server."}}
+    auth = _b64.b64encode(f"{sk}:".encode("utf-8")).decode("ascii")
+    url = f"https://api.stripe.com{endpoint}"
+    body = _up.urlencode(form_data).encode("utf-8") if form_data is not None else None
+    req = _ur.Request(url, data=body, method=method)
+    req.add_header("Authorization", f"Basic {auth}")
+    if body is not None:
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+    try:
+        with _ur.urlopen(req, timeout=15) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except _ue.HTTPError as exc:
+        try:
+            err_body = json.loads(exc.read().decode("utf-8"))
+        except Exception:
+            err_body = {"error": {"message": f"Stripe HTTP {exc.code}"}}
+        return exc.code, err_body
+    except Exception as exc:
+        return 502, {"error": {"message": str(exc)}}
+
+
+def _verify_stripe_signature(payload_bytes: bytes, sig_header: str, secret: str) -> bool:
+    import hmac as _hmac, hashlib as _hl
+    if not secret or not sig_header:
+        return False
+    parts = {}
+    for item in sig_header.split(","):
+        if "=" in item:
+            k, v = item.split("=", 1)
+            parts.setdefault(k.strip(), []).append(v.strip())
+    ts_list = parts.get("t")
+    v1_list = parts.get("v1")
+    if not ts_list or not v1_list:
+        return False
+    signed = ts_list[0].encode("utf-8") + b"." + payload_bytes
+    expected = _hmac.new(secret.encode("utf-8"), signed, _hl.sha256).hexdigest()
+    return any(_hmac.compare_digest(expected, cand) for cand in v1_list)
+
+
+def _record_entitlement(uid: int, game_id: str, amount_cents: int, currency: str, receipt_id: str, mode: str) -> None:
+    now = time.time()
+    with _DB_LOCK:
+        conn = get_conn()
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO payment_transactions (receipt_id, unique_id, game_id, amount_cents, currency, card_last4, status, reason, mode, created_at) VALUES (?, ?, ?, ?, ?, '', 'approved', 'Verified Stripe checkout', ?, ?)",
+                (receipt_id, uid, game_id, amount_cents, currency, mode, now),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO entitlements (unique_id, game_id, amount_cents, currency, receipt_id, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (uid, game_id, amount_cents, currency, receipt_id, mode, now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
 def init_db() -> None:
     with _DB_LOCK:
         conn = get_conn()
@@ -121,6 +220,30 @@ def init_db() -> None:
                     PRIMARY KEY (uid_a, uid_b),
                     FOREIGN KEY (uid_a) REFERENCES accounts(unique_id),
                     FOREIGN KEY (uid_b) REFERENCES accounts(unique_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS entitlements (
+                    unique_id INTEGER NOT NULL,
+                    game_id TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL DEFAULT 0,
+                    currency TEXT NOT NULL DEFAULT 'USD',
+                    receipt_id TEXT NOT NULL DEFAULT '',
+                    mode TEXT NOT NULL DEFAULT 'mock',
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY (unique_id, game_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS payment_transactions (
+                    receipt_id TEXT PRIMARY KEY,
+                    unique_id INTEGER NOT NULL,
+                    game_id TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL DEFAULT 0,
+                    currency TEXT NOT NULL DEFAULT 'USD',
+                    card_last4 TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL,
+                    reason TEXT NOT NULL DEFAULT '',
+                    mode TEXT NOT NULL DEFAULT 'mock',
+                    created_at REAL NOT NULL
                 );
                 """
             )
@@ -266,6 +389,90 @@ class XInitHandler(BaseHTTPRequestHandler):
                     conn.close()
             return
 
+        if path == "/api/store/config":
+            mode = _stripe_mode()
+            self._send_json(200, {"stripe_enabled": mode != "mock", "mode": mode})
+            return
+
+        if path == "/api/store/stripe-success":
+            from urllib.parse import parse_qs as _pqs
+            qs = _pqs(parsed.query)
+            session_id = (qs.get("session_id") or [""])[0].strip()
+            uid = int((qs.get("uid") or ["0"])[0] or 0)
+            game_id = (qs.get("game_id") or [""])[0].strip()
+            ok = False
+            msg = "Payment could not be verified."
+            if session_id and _stripe_secret_key():
+                st_c, sess = _stripe_api_request("GET", f"/v1/checkout/sessions/{session_id}")
+                if st_c == 200 and sess.get("payment_status") == "paid":
+                    meta = sess.get("metadata") or {}
+                    m_uid = int(meta.get("uid", uid) or uid)
+                    m_gid = str(meta.get("game_id", game_id) or game_id)
+                    amt = int(sess.get("amount_total", 50) or 50)
+                    curr = str(sess.get("currency", "usd")).upper()
+                    _record_entitlement(m_uid, m_gid, amt, curr, session_id, _stripe_mode())
+                    ok = True
+                    msg = f"Payment verified! {m_gid} is now unlocked on your account."
+            html = (
+                "<!doctype html><html><body style='background:#080b12;color:#eef3fb;"
+                "font-family:Segoe UI,Arial,sans-serif;text-align:center;padding:80px;'>"
+                f"<h1>{'Payment Complete!' if ok else 'Verification Pending'}</h1>"
+                f"<p>{msg}</p><p style='color:#9eb0cb;'>You can close this window and return to FlipX / StationX.</p>"
+                "</body></html>"
+            ).encode("utf-8")
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+
+        if path == "/api/store/stripe-cancel":
+            html = (
+                "<!doctype html><html><body style='background:#080b12;color:#eef3fb;"
+                "font-family:Segoe UI,Arial,sans-serif;text-align:center;padding:80px;'>"
+                "<h1>Checkout Canceled</h1>"
+                "<p style='color:#9eb0cb;'>No charge was made. You can close this window and return to FlipX / StationX.</p>"
+                "</body></html>"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+
+        if path.startswith("/api/store/entitlements/"):
+            uid_s = path.rsplit("/", 1)[-1].strip()
+            try:
+                uid = int(uid_s)
+            except ValueError:
+                self._send_json(400, {"error": "Invalid user ID"})
+                return
+            with _DB_LOCK:
+                conn = get_conn()
+                try:
+                    rows = conn.execute(
+                        "SELECT game_id, amount_cents, currency, receipt_id, mode, created_at FROM entitlements WHERE unique_id = ?",
+                        (uid,),
+                    ).fetchall()
+                finally:
+                    conn.close()
+            owned = [r["game_id"] for r in rows]
+            receipts = [
+                {
+                    "game_id": r["game_id"],
+                    "amount_cents": r["amount_cents"],
+                    "currency": r["currency"],
+                    "receipt_id": r["receipt_id"],
+                    "mode": r["mode"],
+                    "created_at": r["created_at"],
+                }
+                for r in rows
+            ]
+            self._send_json(200, {"owned": owned, "receipts": receipts})
+            return
+
         self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -291,6 +498,33 @@ class XInitHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(404, {"error": "Invalid update target"})
             return
+        if path == "/api/store/stripe-webhook":
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            raw_body = self.rfile.read(length) if length > 0 else b""
+            wh_sec = _stripe_webhook_secret()
+            if wh_sec:
+                sig = self.headers.get("Stripe-Signature", "")
+                if not _verify_stripe_signature(raw_body, sig, wh_sec):
+                    self._send_json(400, {"error": "Invalid signature"})
+                    return
+            try:
+                evt = json.loads(raw_body.decode("utf-8"))
+            except Exception:
+                self._send_json(400, {"error": "Invalid JSON"})
+                return
+            if evt.get("type") == "checkout.session.completed":
+                sess = (evt.get("data") or {}).get("object") or {}
+                meta = sess.get("metadata") or {}
+                uid = int(meta.get("uid", 0) or 0)
+                gid = str(meta.get("game_id", "")).strip()
+                amt = int(sess.get("amount_total", 50) or 50)
+                curr = str(sess.get("currency", "usd")).upper()
+                rid = str(sess.get("id", "")).strip()
+                if gid and rid and sess.get("payment_status") == "paid":
+                    _record_entitlement(uid, gid, amt, curr, rid, _stripe_mode())
+            self._send_json(200, {"received": True})
+            return
+
         try:
             data = self._read_json()
         except json.JSONDecodeError:
@@ -517,6 +751,123 @@ class XInitHandler(BaseHTTPRequestHandler):
                     conn.commit()
                 finally:
                     conn.close()
+            self._send_json(200, {"ok": True})
+            return
+
+        if path == "/api/store/mock-checkout":
+            import uuid as _uuid, re as _re
+            uid = int(data.get("uid", 0) or 0)
+            game_id = str(data.get("game_id", "")).strip()
+            amount_cents = int(data.get("amount_cents", 50) or 50)
+            currency = str(data.get("currency", "USD")).strip().upper()
+            raw_card = _re.sub(r"\D", "", str(data.get("card_number", "")))
+            if not game_id:
+                self._send_json(400, {"ok": False, "status": "invalid", "error": "Missing game_id"})
+                return
+            if len(raw_card) < 12 or len(raw_card) > 19:
+                self._send_json(400, {"ok": False, "status": "invalid", "error": "Enter a valid test card number (12-19 digits)."})
+                return
+            last4 = raw_card[-4:]
+            now = time.time()
+            receipt_id = f"mock_{_uuid.uuid4().hex[:10]}"
+            if last4 == "0002":
+                status_val, reason = "declined", "Mock bank declined card (test decline 0002)."
+            elif last4 == "0069":
+                status_val, reason = "declined", "Test card is expired (0069)."
+            elif last4 == "4242":
+                status_val, reason = "approved", "Mock payment approved (no real charge)."
+            else:
+                status_val, reason = "declined", "Use test card ending in 4242 (approve), 0002 (decline), or 0069 (expired)."
+            with _DB_LOCK:
+                conn = get_conn()
+                try:
+                    conn.execute(
+                        "INSERT INTO payment_transactions (receipt_id, unique_id, game_id, amount_cents, currency, card_last4, status, reason, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'mock', ?)",
+                        (receipt_id, uid, game_id, amount_cents, currency, last4, status_val, reason, now),
+                    )
+                    if status_val == "approved":
+                        conn.execute(
+                            "INSERT OR REPLACE INTO entitlements (unique_id, game_id, amount_cents, currency, receipt_id, mode, created_at) VALUES (?, ?, ?, ?, ?, 'mock', ?)",
+                            (uid, game_id, amount_cents, currency, receipt_id, now),
+                        )
+                    conn.commit()
+                finally:
+                    conn.close()
+            if status_val == "approved":
+                self._send_json(200, {
+                    "ok": True,
+                    "status": "approved",
+                    "receipt_id": receipt_id,
+                    "game_id": game_id,
+                    "amount_cents": amount_cents,
+                    "currency": currency,
+                    "card_last4": last4,
+                    "message": reason,
+                })
+            else:
+                self._send_json(402, {
+                    "ok": False,
+                    "status": "declined",
+                    "receipt_id": receipt_id,
+                    "card_last4": last4,
+                    "error": reason,
+                })
+            return
+
+        if path == "/api/store/entitlements/revoke":
+            uid = int(data.get("uid", 0) or 0)
+            game_id = str(data.get("game_id", "")).strip()
+            with _DB_LOCK:
+                conn = get_conn()
+                try:
+                    conn.execute("DELETE FROM entitlements WHERE unique_id = ? AND game_id = ?", (uid, game_id))
+                    conn.commit()
+                finally:
+                    conn.close()
+            self._send_json(200, {"ok": True, "game_id": game_id})
+            return
+
+        if path == "/api/store/stripe-checkout":
+            uid = int(data.get("uid", 0) or 0)
+            game_id = str(data.get("game_id", "")).strip()
+            title = str(data.get("title", game_id)).strip() or "XInitiative Game"
+            amount_cents = max(50, int(data.get("amount_cents", 50) or 50))
+            currency = str(data.get("currency", "usd")).strip().lower()
+            if not _stripe_secret_key():
+                self._send_json(503, {"ok": False, "error": "STRIPE_SECRET_KEY not set on server."})
+                return
+            if not game_id:
+                self._send_json(400, {"ok": False, "error": "Missing game_id"})
+                return
+            host_hdr = self.headers.get("Host", "127.0.0.1:8787")
+            scheme = "https" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else "http"
+            base_url = os.environ.get("XINIT_PUBLIC_URL", f"{scheme}://{host_hdr}").rstrip("/")
+            form = {
+                "mode": "payment",
+                "client_reference_id": f"{uid}:{game_id}",
+                "metadata[uid]": str(uid),
+                "metadata[game_id]": game_id,
+                "line_items[0][quantity]": "1",
+                "line_items[0][price_data][currency]": currency,
+                "line_items[0][price_data][unit_amount]": str(amount_cents),
+                "line_items[0][price_data][product_data][name]": title,
+                "success_url": f"{base_url}/api/store/stripe-success?session_id={{CHECKOUT_SESSION_ID}}&uid={uid}&game_id={game_id}",
+                "cancel_url": f"{base_url}/api/store/stripe-cancel",
+            }
+            st_c, sess = _stripe_api_request("POST", "/v1/checkout/sessions", form)
+            if st_c in (200, 201) and sess.get("url"):
+                self._send_json(200, {
+                    "ok": True,
+                    "session_id": sess.get("id", ""),
+                    "checkout_url": sess.get("url", ""),
+                    "mode": _stripe_mode(),
+                })
+            else:
+                err_msg = (sess.get("error") or {}).get("message", "Could not create Stripe Checkout session.")
+                self._send_json(502, {"ok": False, "error": err_msg})
+            return
+
+        if path == "/api/lobby/invite":
             self._send_json(200, {"ok": True})
             return
 
