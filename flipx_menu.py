@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.1.3"
+APP_VERSION = "2.1.4"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -705,6 +705,110 @@ def run_web_window(
             except Exception:
                 return False
 
+        def sweep_stale_cache(self) -> dict[str, Any]:
+            """Sweep WebView2/browser disk cache dirs while keeping Local Storage & IndexedDB saves untouched."""
+            removed_dirs: list[str] = []
+            try:
+                target_root = Path(web_storage_dir) if "web_storage_dir" in locals() and web_storage_dir else None
+            except Exception:
+                target_root = None
+            if target_root is None:
+                try:
+                    target_root = Path(save_path).parent / "webview_profile" if save_path else None
+                except Exception:
+                    target_root = None
+            if target_root and target_root.exists():
+                for sub_name in ("Cache", "Code Cache", "GPUCache", "Service Worker/CacheStorage"):
+                    for candidate in target_root.rglob(sub_name):
+                        if candidate.is_dir():
+                            try:
+                                shutil.rmtree(candidate, ignore_errors=True)
+                                removed_dirs.append(str(candidate.name))
+                            except Exception:
+                                pass
+            return {"ok": True, "removed": removed_dirs}
+
+        def handle_origin_error(self, error_code: str, current_url: str, snippet: str = "") -> dict[str, Any]:
+            """Auto-hard-refresh & stale cache sweeper for Cloudflare 523/52x/50x origin errors."""
+            import urllib.parse
+            max_retries = 3
+            st = getattr(self, "_origin_err_state", None)
+            if not isinstance(st, dict):
+                st = {"attempts": 0, "history": []}
+                self._origin_err_state = st
+            st["attempts"] = int(st["attempts"]) + 1
+            attempt = st["attempts"]
+            ts_iso = time.strftime("%Y-%m-%d %H:%M:%S")
+            sweep_info = self.sweep_stale_cache() if attempt >= 2 else {"ok": True, "removed": []}
+            st["history"].append({
+                "attempt": attempt,
+                "time": ts_iso,
+                "error_code": str(error_code or "unknown"),
+                "url": str(current_url or game_url),
+                "cache_swept": sweep_info.get("removed", []),
+            })
+            if attempt <= max_retries:
+                delay_ms = (1500, 3000, 5000)[min(attempt - 1, 2)]
+                base_url = str(game_url or current_url or "")
+                parsed = urllib.parse.urlsplit(base_url)
+                clean_base = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+                if attempt < max_retries:
+                    q = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+                    q = [(k, v) for (k, v) in q if k not in ("_xinit_retry", "_t")]
+                    q.append(("_xinit_retry", str(attempt)))
+                    q.append(("_t", str(int(time.time() * 1000))))
+                    next_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(q), ""))
+                else:
+                    next_url = clean_base or base_url
+                return {
+                    "action": "retry",
+                    "attempt": attempt,
+                    "max_retries": max_retries,
+                    "delay_ms": delay_ms,
+                    "next_url": next_url,
+                    "sweep_cache": attempt >= 2,
+                }
+            # Persistent error after all retries: write diagnostic log file
+            log_dir = BASE_DIR / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            safe_slug = _slugify(title or "web_game")
+            log_name = f"web_error_{safe_slug}_{time.strftime('%Y%m%d_%H%M%S')}.log"
+            log_path = log_dir / log_name
+            lines = [
+                f"XInitiative Web Origin Error Log",
+                f"Game: {title}",
+                f"Base URL: {game_url}",
+                f"Final URL: {current_url}",
+                f"Detected Error: {error_code}",
+                f"Timestamp: {ts_iso}",
+                f"Recovery Attempts: {attempt - 1} (auto-hard-refresh + cache/SW sweep)",
+                "",
+                "--- Attempt History ---",
+            ]
+            for h in st["history"]:
+                lines.append(f"Attempt {h['attempt']} @ {h['time']}: code={h['error_code']} url={h['url']} swept={h['cache_swept']}")
+            lines.extend([
+                "",
+                "--- Page Snippet ---",
+                str(snippet or "")[:1200],
+                "",
+                "Suggested checks:",
+                "1. Verify the origin server or Cloudflare tunnel is online.",
+                "2. Confirm DNS records for the apex domain point to the active origin.",
+                "3. Try relaunching after a minute once the origin recovers.",
+            ])
+            try:
+                log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+            return {
+                "action": "show_error",
+                "attempt": attempt - 1,
+                "max_retries": max_retries,
+                "log_file": f"logs/{log_name}",
+                "error_code": str(error_code or "523"),
+            }
+
     try:
         if platform.system() == "Windows":
             os.environ.setdefault(
@@ -1047,7 +1151,79 @@ def run_web_window(
             threading.Thread(target=_final_sync, daemon=True).start()
             done_evt.wait(timeout=0.35)
 
+        def on_loaded_error_guard() -> None:
+            guard_js = r"""
+            (function() {
+                try {
+                    if (window.__xinit_err_guard_ran) return;
+                    window.__xinit_err_guard_ran = true;
+                    var bodyText = String((document.body && document.body.innerText) || "");
+                    var titleText = String(document.title || "");
+                    var combined = (titleText + "\n" + bodyText).toLowerCase();
+                    var hasCf = Boolean(document.getElementById("cf-error-details") || document.querySelector(".cf-error-overview"));
+                    var mCode = combined.match(/(?:error\s*code\s*)?(52[0-6]|50[234])/);
+                    var isOriginErr = hasCf || combined.indexOf("origin is unreachable") !== -1 || combined.indexOf("error code 523") !== -1 || combined.indexOf("web server is returning an unknown error") !== -1 || combined.indexOf("connection timed out") !== -1 || combined.indexOf("bad gateway") !== -1;
+                    if (!isOriginErr) return;
+                    var errCode = mCode ? mCode[1] : (combined.indexOf("523") !== -1 ? "523" : "52x");
+                    var curUrl = String(window.location.href || "");
+                    var snippet = bodyText.slice(0, 1200);
+                    var runFallback = function(msg) {
+                        var box = document.createElement("div");
+                        box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#0b1020;color:#eef4ff;font-family:system-ui,Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;";
+                        box.innerHTML = "<div style='max-width:560px;background:#141d34;border:1px solid #4c6ea8;border-radius:14px;padding:28px;box-shadow:0 16px 48px rgba(0,0,0,.55);'><h2 style='margin:0 0 10px;color:#ff8a8a;'>Origin Unreachable (Error " + errCode + ")</h2><p style='margin:0 0 14px;line-height:1.5;color:#cbd8f0;'>" + msg + "</p><button id='xinit_manual_retry' style='background:#2b7de9;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:15px;cursor:pointer;'>Retry Now</button></div>";
+                        document.body.innerHTML = "";
+                        document.body.appendChild(box);
+                        var b = document.getElementById("xinit_manual_retry");
+                        if (b) b.onclick = function() { window.location.replace(curUrl.split("?")[0] + "?_t=" + Date.now()); };
+                    };
+                    var sweepClientCaches = function() {
+                        var tasks = [];
+                        try {
+                            if (window.caches && caches.keys) {
+                                tasks.push(caches.keys().then(function(keys) {
+                                    return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                                }));
+                            }
+                        } catch (e) {}
+                        try {
+                            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                                tasks.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+                                    return Promise.all(regs.map(function(r) { return r.unregister(); }));
+                                }));
+                            }
+                        } catch (e) {}
+                        return Promise.all(tasks).catch(function() {});
+                    };
+                    if (window.pywebview && window.pywebview.api && window.pywebview.api.handle_origin_error) {
+                        window.pywebview.api.handle_origin_error(errCode, curUrl, snippet).then(function(res) {
+                            if (!res || res.action === "retry") {
+                                var delay = (res && res.delay_ms) ? res.delay_ms : 2000;
+                                var nextUrl = (res && res.next_url) ? res.next_url : (curUrl.split("?")[0] + "?_t=" + Date.now());
+                                var note = document.createElement("div");
+                                note.style.cssText = "position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#16223d;color:#eaf2ff;border:1px solid #63a4ff;border-radius:10px;padding:10px 18px;font-family:system-ui,Segoe UI,sans-serif;font-size:14px;";
+                                note.textContent = "Detected Error " + errCode + " - sweeping stale cache and retrying (" + ((res && res.attempt) || 1) + "/" + ((res && res.max_retries) || 3) + ")...";
+                                document.body.appendChild(note);
+                                sweepClientCaches().then(function() {
+                                    setTimeout(function() { window.location.replace(nextUrl); }, delay);
+                                });
+                            } else {
+                                var logFile = (res && res.log_file) ? res.log_file : "logs/web_error.log";
+                                runFallback("Automatic cache sweep, service worker reset, and " + ((res && res.attempt) || 3) + " hard-refresh attempts could not reach the origin server. Saved diagnostic log to <b>" + logFile + "</b>.");
+                            }
+                        }).catch(function() {
+                            runFallback("Could not reach the origin server after detecting Error " + errCode + ".");
+                        });
+                    }
+                } catch (e) {}
+            })();
+            """
+            try:
+                win.evaluate_js(guard_js)
+            except Exception:
+                pass
+
         win.events.loaded += on_loaded
+        win.events.loaded += on_loaded_error_guard
         win.events.closing += on_closing
         web_storage_dir = ""
         if save_path:
