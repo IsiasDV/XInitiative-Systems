@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.8",
+  "version": "2.1.9",
   "flipx": {
-    "version": "2.1.8",
+    "version": "2.1.9",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "d1bb8e2767b6871328f00568ded34a93ad064d9eef9f1a5e1afdee34bdf94ac1",
-    "size_bytes": 9976640
+    "sha256": "a60380dfecdea211b735b9b97e25930132ba238b76c32e70a23b44e7aa07fe7b",
+    "size_bytes": 10912023
   },
   "stationx": {
-    "version": "2.1.8",
+    "version": "2.1.9",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "c66f7bcfa5bd45140309595b6b5a87be20fba23cd610fedc6d617714700e5abd",
-    "size_bytes": 19029926
+    "sha256": "ebdedf6f5a39ebb50a213ec979b984984a82d0b805b7ace11d7d36b8f0eadee7",
+    "size_bytes": 21094146
   },
-  "notes": "v2.1.8: Replaced animated card accents on the 6 Colorful Themes with static, clean, unique native-resolution ThemeBg.png wallpapers for Lime Pulse, Bubblegum, Sunbeam, Lavender, Peach Sorbet, and Sky Pop."
+  "notes": "v2.1.9: Upgraded Darker profile logo (metallic) and Brighter profile logo (radiant), and added 'Rise of Lyric Themes' row with dynamic Forteresso de Beh & Ungaland themes."
 }
