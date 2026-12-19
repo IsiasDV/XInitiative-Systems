@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "flipx": {
-    "version": "2.2.1",
+    "version": "2.2.2",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "909559fccb2716a676a870692176b99953410e78f6d04e714208590648c81598",
-    "size_bytes": 10901950
+    "sha256": "63c4776dadee8999d4ecd9cc64ff5563132bf2e4f1c63603dc0d99d6c7e56475",
+    "size_bytes": 10902020
   },
   "stationx": {
-    "version": "2.2.1",
+    "version": "2.2.2",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "deb6da914eea3acdf5bcf2258b735699dc11f99938782b72dba0a52ce127c905",
-    "size_bytes": 32100997
+    "sha256": "d69d76e9b3dfebba52772e16278aff593851911eea32860ddac6b60135d347a8",
+    "size_bytes": 32101726
   },
-  "notes": "v2.2.1: Fixed StationX 1080p blur (DPI awareness, removed double-scaling, 2x supersampled downsample, 1920x1080 sharpened wallpapers) and added 1-min & 5-min Auto-Sleep Timer options on both systems."
+  "notes": "v2.2.2: Updated mock listing to '3D SWORD' ($2.99) with visible Screenshot placeholder boxes on Shop Item Info screen (no generated screenshots), plus crisp nearest-neighbor QR code with selectable enlarge/shrink overlay on StationX."
 }
