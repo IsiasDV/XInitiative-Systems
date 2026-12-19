@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.6",
+  "version": "2.2.8",
   "flipx": {
-    "version": "2.2.6",
+    "version": "2.2.8",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "45da29a03dbfba3ea39bbf64003c5aeb9b0d320f18f64ee47910ade71535c36b",
-    "size_bytes": 10904683
+    "sha256": "f0f9db2727e71d9376e81baf35796eff5ea91e2cf68415a109cde21125821446",
+    "size_bytes": 10904964
   },
   "stationx": {
-    "version": "2.2.6",
+    "version": "2.2.8",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "01ed3bca50411da59e81c2718be6816371fa892debdcf33a6816a3d4a7915041",
-    "size_bytes": 32104054
+    "sha256": "6b50ca6bfe5b8f85289312a42d97c5a1c58b1cf8c9ecd3b0ca2f39107301be85",
+    "size_bytes": 32104279
   },
-  "notes": "v2.2.6: Boot updater skips local storage scan when online version matches local; closing a webgame restarts straight to Home with --skip-update-check; FlipX webgames launch at native 640x480 with viewport/canvas containment CSS."
+  "notes": "v2.2.8: Switched GitHub updater manifest & zip downloads to github.com/.../raw/main/ with raw.githubusercontent.com fallback to eliminate CDN lag SHA mismatches, plus fullscreen 4:3 pillarboxed black-bar webgame display on FlipX."
 }

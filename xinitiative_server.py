@@ -1114,7 +1114,7 @@ class XInitHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="XInitiative Online Account & Friends Server")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind host (use 0.0.0.0 for LAN/public)")
+    parser.add_argument("--host", default="0.0.0.0", help="Bind host (0.0.0.0 allows phones on LAN/Wi-Fi)")
     parser.add_argument("--port", type=int, default=8787, help="Port (default: 8787)")
     parser.add_argument("--upload-flipx", default="", help="Store a FlipX_Python.zip update and exit")
     parser.add_argument("--upload-stationx", default="", help="Store a StationX_Python.zip update and exit")
