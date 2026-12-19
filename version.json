@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.5",
+  "version": "2.1.6",
   "flipx": {
-    "version": "2.1.5",
+    "version": "2.1.6",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "475cf5246eb26ac03fdc18537cff0689c50825910102f3e94b5e2667b5ea7032",
-    "size_bytes": 8200932
+    "sha256": "14c34e029e92527c83790a47e2e7fa8d2cee93506015bf2732f8d8ac967361de",
+    "size_bytes": 8201123
   },
   "stationx": {
-    "version": "2.1.5",
+    "version": "2.1.6",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "9c7b83199a3bd3b13693b74370d63fa700687aef17fb5327b59329acd8b2cd10",
-    "size_bytes": 14181880
+    "sha256": "4bb92f69cbaf35379af3d4d16b904c33b07d63a7334779fe73330abef501448b",
+    "size_bytes": 14182075
   },
-  "notes": "v2.1.5: Added automatic fallback_url failover (including probing the main XInitiative server at /games/<slug>/ if reachable) when primary game hosts persistently return Cloudflare 523/52x/50x errors after 3 retries."
+  "notes": "v2.1.6: Added cache-busting headers/query params to GitHub raw updater fetches (prevents CDN lag SHA-256 mismatch) and allowed verified zip updates whose embedded APP_VERSION matches expected version when testzip() passes."
 }

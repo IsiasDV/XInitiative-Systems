@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.1.5"
+APP_VERSION = "2.1.6"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -7785,8 +7785,7 @@ class FlipXApp:
             if not raw:
                 return None
             got_sha = hashlib.sha256(raw).hexdigest()
-            if expected_sha and got_sha.lower() != expected_sha.lower():
-                return None
+            sha_mismatch = bool(expected_sha and got_sha.lower() != expected_sha.lower())
 
             with zipfile.ZipFile(zip_path, "r") as zf:
                 bad = zf.testzip()
@@ -7812,8 +7811,20 @@ class FlipXApp:
                             detected_ver = m.group(1).strip()
                     except Exception:
                         pass
+                actual_script_ver = ""
+                try:
+                    sc_txt = zf.read(matched_script).decode("utf-8", errors="ignore")
+                    m_av = _re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']', sc_txt, _re.MULTILINE)
+                    if m_av:
+                        actual_script_ver = m_av.group(1).strip()
+                except Exception:
+                    pass
+                if actual_script_ver:
+                    detected_ver = actual_script_ver
                 if not detected_ver:
                     detected_ver = APP_VERSION
+                if sha_mismatch and not (actual_script_ver and expected_version and actual_script_ver == expected_version.strip()):
+                    return None
 
             state = load_json(UPDATE_STATE_FILE, {})
             is_newer = self._is_newer_ver(detected_ver, APP_VERSION)
@@ -8140,7 +8151,8 @@ class FlipXApp:
                 if info is None and GITHUB_REPO and "/" in GITHUB_REPO:
                     try:
                         raw_base = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main"
-                        req = urllib.request.Request(f"{raw_base}/version.json", headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater"})
+                        _cb = int(time.time())
+                        req = urllib.request.Request(f"{raw_base}/version.json?_t={_cb}", headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             m = json.loads(resp.read().decode("utf-8"))
                         entry = m.get(SYSTEM_KEY, {}) if isinstance(m, dict) else {}
@@ -8172,7 +8184,8 @@ class FlipXApp:
                     return
 
                 self.upd_sub_status = f"Downloading v{info.get('version', APP_VERSION)} for verification..."
-                req = urllib.request.Request(dl_url, headers={"User-Agent": f"FlipX-Updater/{APP_VERSION}"})
+                _dl_fetch = dl_url + (("&" if "?" in dl_url else "?") + f"_t={int(time.time())}") if "raw.githubusercontent.com" in dl_url else dl_url
+                req = urllib.request.Request(_dl_fetch, headers={"User-Agent": f"FlipX-Updater/{APP_VERSION}", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                 with urllib.request.urlopen(req, timeout=25) as resp:
                     raw = resp.read()
                 stage_dir = Path(tempfile.mkdtemp(prefix="xinit_upd_"))
@@ -8645,9 +8658,10 @@ class FlipXApp:
                 if info is None and GITHUB_REPO and "/" in GITHUB_REPO:
                     try:
                         raw_base = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main"
+                        _cb = int(time.time())
                         req = urllib.request.Request(
-                            f"{raw_base}/version.json",
-                            headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater"},
+                            f"{raw_base}/version.json?_t={_cb}",
+                            headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater", "Cache-Control": "no-cache", "Pragma": "no-cache"},
                         )
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             m = json.loads(resp.read().decode("utf-8"))
@@ -8716,7 +8730,8 @@ class FlipXApp:
                 self.upd_status = f"Downloading v{remote_ver} for verification..."
                 self.upd_detail = f"{info.get('source', 'Online')} | {max(1, int(info.get('size_bytes', 0)) // 1024)} KB"
                 self.upd_progress = 0.72
-                req = urllib.request.Request(dl_url, headers={"User-Agent": f"FlipX-Updater/{APP_VERSION}"})
+                _dl_fetch = dl_url + (("&" if "?" in dl_url else "?") + f"_t={int(time.time())}") if "raw.githubusercontent.com" in dl_url else dl_url
+                req = urllib.request.Request(_dl_fetch, headers={"User-Agent": f"FlipX-Updater/{APP_VERSION}", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                 with urllib.request.urlopen(req, timeout=20) as resp:
                     raw = resp.read()
 
