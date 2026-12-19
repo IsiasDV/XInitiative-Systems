@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.10",
+  "version": "2.2.11",
   "flipx": {
-    "version": "2.2.10",
+    "version": "2.2.11",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "e1f0d44f595f5edba0594378891d01aca172d310249851d99a26cef42de973c2",
-    "size_bytes": 10908119
+    "sha256": "818b4fbc2b5907ab2c793563c9c97e6047b05aacddd3f55dad31861084e01399",
+    "size_bytes": 10908677
   },
   "stationx": {
-    "version": "2.2.10",
+    "version": "2.2.11",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "a6e21b7be7397a06571931d9c4856a35483cc8a6297f665d3a3799ffac40609a",
-    "size_bytes": 32106777
+    "sha256": "81d69424709218856805274a45e0865ddc01f2dc45b7384639c7b6d0ae10d163",
+    "size_bytes": 32107914
   },
   "notes": "v2.2.8: Switched GitHub updater manifest & zip downloads to github.com/.../raw/main/ with raw.githubusercontent.com fallback to eliminate CDN lag SHA mismatches, plus fullscreen 4:3 pillarboxed black-bar webgame display on FlipX."
 }
