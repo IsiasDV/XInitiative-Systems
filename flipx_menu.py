@@ -85,7 +85,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.1.6"
+APP_VERSION = "2.1.7"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -3874,6 +3874,59 @@ class FlipXApp:
             pygame.draw.line(surf, (242, 248, 255) if is_foc else (188, 198, 214), (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 1)
             pygame.draw.line(surf, (132, 142, 160), (rect.x + rad + 6, rect.bottom - 3), (rect.right - rad - 6, rect.bottom - 3), 1)
             bcol = (232, 240, 252) if is_foc else (168, 180, 198)
+        elif cur_t == "lime_pulse" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation breathing electric-lime bar + clean corner dots
+            _t = getattr(self, "home_anim_time", 0.0)
+            _p = 0.5 + 0.5 * math.sin(_t * 2.4)
+            _lc = (int(142 + 62 * _p), int(232 + 23 * _p), int(48 + 38 * _p))
+            pygame.draw.line(surf, _lc, (rect.x + rad + 4, rect.y + 3), (rect.right - rad - 4, rect.y + 3), 2)
+            _dr = 2
+            pygame.draw.circle(surf, _lc, (rect.x + 8, rect.bottom - 8), _dr)
+            pygame.draw.circle(surf, _lc, (rect.right - 9, rect.bottom - 8), _dr)
+            bcol = (205, 255, 118) if is_foc else _lc
+        elif cur_t == "bubblegum" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation soft hot-pink top sheen + drifting berry glint
+            _t = getattr(self, "home_anim_time", 0.0)
+            _span = max(8, rect.w - rad * 2 - 20)
+            _gx = rect.x + rad + int((0.5 + 0.5 * math.sin(_t * 1.9)) * _span)
+            pygame.draw.line(surf, (238, 96, 168), (rect.x + rad + 4, rect.y + 3), (rect.right - rad - 4, rect.y + 3), 1)
+            pygame.draw.line(surf, (255, 198, 228), (_gx, rect.y + 3), (min(rect.right - rad - 2, _gx + 20), rect.y + 3), 2)
+            bcol = (255, 182, 222) if is_foc else (238, 92, 164)
+        elif cur_t == "sunbeam" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation warm lemon-gold breathing top & bottom rims
+            _t = getattr(self, "home_anim_time", 0.0)
+            _p = 0.5 + 0.5 * math.sin(_t * 1.8)
+            _sc = (255, int(206 + 38 * _p), int(64 + 62 * _p))
+            pygame.draw.line(surf, _sc, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
+            pygame.draw.line(surf, (232, 182, 52), (rect.x + rad + 8, rect.bottom - 3), (rect.right - rad - 8, rect.bottom - 3), 1)
+            bcol = (255, 242, 146) if is_foc else _sc
+        elif cur_t == "lavender" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation calm lilac corner brackets + gentle top glow
+            _t = getattr(self, "home_anim_time", 0.0)
+            _p = 0.5 + 0.5 * math.sin(_t * 1.5)
+            _lv = (int(176 + 44 * _p), int(146 + 46 * _p), 255)
+            _tk = min(8, rect.h // 4)
+            pygame.draw.line(surf, _lv, (rect.x + 3, rect.y + 3), (rect.x + 3 + _tk, rect.y + 3), 2)
+            pygame.draw.line(surf, _lv, (rect.x + 3, rect.y + 3), (rect.x + 3, rect.y + 3 + _tk), 2)
+            pygame.draw.line(surf, _lv, (rect.right - 4, rect.bottom - 4), (rect.right - 4 - _tk, rect.bottom - 4), 2)
+            pygame.draw.line(surf, _lv, (rect.right - 4, rect.bottom - 4), (rect.right - 4, rect.bottom - 4 - _tk), 2)
+            bcol = (224, 206, 255) if is_foc else _lv
+        elif cur_t == "peach_sorbet" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation apricot top sheen + warm melon bottom breath line
+            _t = getattr(self, "home_anim_time", 0.0)
+            _p = 0.5 + 0.5 * math.sin(_t * 1.7)
+            _pc = (255, int(152 + 42 * _p), int(106 + 42 * _p))
+            pygame.draw.line(surf, (255, 208, 172), (rect.x + rad + 6, rect.y + 3), (rect.right - rad - 6, rect.y + 3), 1)
+            pygame.draw.line(surf, _pc, (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
+            bcol = (255, 214, 172) if is_foc else _pc
+        elif cur_t == "sky_pop" and rect.w > 24 and rect.h > 16:
+            # Zero-allocation cerulean top sheen + drifting cloud-white glint
+            _t = getattr(self, "home_anim_time", 0.0)
+            _span = max(8, rect.w - rad * 2 - 22)
+            _gx = rect.x + rad + int((0.5 + 0.5 * math.sin(_t * 1.6)) * _span)
+            pygame.draw.line(surf, (92, 186, 255), (rect.x + rad + 4, rect.y + 3), (rect.right - rad - 4, rect.y + 3), 1)
+            pygame.draw.line(surf, (228, 246, 255), (_gx, rect.y + 3), (min(rect.right - rad - 2, _gx + 22), rect.y + 3), 2)
+            bcol = (198, 236, 255) if is_foc else (88, 184, 255)
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
