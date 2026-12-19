@@ -86,7 +86,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.1.4"
+APP_VERSION = "2.1.5"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -769,6 +769,41 @@ def run_web_window(
                     "next_url": next_url,
                     "sweep_cache": attempt >= 2,
                 }
+            # Before giving up, try fallback_url (e.g. main XInitiative server) if configured & reachable
+            fb_candidates: list[str] = []
+            cfg_fb = str((social_ctx or {}).get("fallback_url", "")).strip()
+            if cfg_fb:
+                fb_candidates.append(cfg_fb)
+            try:
+                srv_base = str(get_stripe_server_url() or "").rstrip("/")
+            except Exception:
+                srv_base = ""
+            if srv_base:
+                fb_slug = _slugify(str((social_ctx or {}).get("game_id") or title or "game"))
+                fb_candidates.append(f"{srv_base}/games/{fb_slug}/")
+            for fb_url in fb_candidates:
+                if fb_url and fb_url.rstrip("/") != str(current_url or "").rstrip("/"):
+                    try:
+                        req_fb = urllib.request.Request(fb_url, method="HEAD", headers={"User-Agent": "XInitiative-FallbackCheck"})
+                        with urllib.request.urlopen(req_fb, timeout=3) as resp_fb:
+                            if 200 <= getattr(resp_fb, "status", 200) < 400:
+                                st["history"].append({
+                                    "attempt": attempt,
+                                    "time": ts_iso,
+                                    "error_code": "failover",
+                                    "url": fb_url,
+                                    "cache_swept": [],
+                                })
+                                return {
+                                    "action": "retry",
+                                    "attempt": attempt,
+                                    "max_retries": max_retries,
+                                    "delay_ms": 800,
+                                    "next_url": fb_url,
+                                    "sweep_cache": False,
+                                }
+                    except Exception:
+                        pass
             log_dir = BASE_DIR / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
             safe_slug = _slugify(title or "web_game")
@@ -1602,6 +1637,7 @@ def _load_hub_registry() -> list[dict[str, Any]]:
             "title": title,
             "hub_url": hub_url,
             "url": play_url,
+            "fallback_url": str(raw.get("fallback_url", "")).strip(),
             "description": str(raw.get("description", raw.get("tagline", ""))).strip(),
             "status": str(raw.get("status", "Live")).strip(),
             "is_web": bool(raw.get("is_web", True)),
@@ -3186,6 +3222,7 @@ class StationXApp:
                 "game_id": gid_for_inject,
                 "game_title": game.get("title", ""),
                 "hub_url": str(game.get("hub_url", "")),
+                "fallback_url": str(game.get("fallback_url", "")),
                 "supports_save_sync": bool(game.get("supports_save_sync", True)),
                 "supports_friends_bridge": bool(game.get("supports_friends_bridge", True)),
                 "user": {

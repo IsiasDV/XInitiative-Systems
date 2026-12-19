@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "flipx": {
-    "version": "2.1.4",
+    "version": "2.1.5",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "7593af2f3c376947db2a1389e662ff84265f4d8878dc0aca5bdc97cbc1cb5b08",
-    "size_bytes": 8200549
+    "sha256": "475cf5246eb26ac03fdc18537cff0689c50825910102f3e94b5e2667b5ea7032",
+    "size_bytes": 8200932
   },
   "stationx": {
-    "version": "2.1.4",
+    "version": "2.1.5",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "e311ed50e565db5af0f3da5d06e0008bc3113b851f8b9a4737be39ab0da7c95f",
-    "size_bytes": 14181497
+    "sha256": "9c7b83199a3bd3b13693b74370d63fa700687aef17fb5327b59329acd8b2cd10",
+    "size_bytes": 14181880
   },
-  "notes": "v2.1.4: Added auto-hard-refresh, Service Worker/Cache Storage reset, WebView2 disk cache sweeper, and persistent error logging (logs/web_error_*.log) when Cloudflare 523/52x/50x origin errors are detected in web games."
+  "notes": "v2.1.5: Added automatic fallback_url failover (including probing the main XInitiative server at /games/<slug>/ if reachable) when primary game hosts persistently return Cloudflare 523/52x/50x errors after 3 retries."
 }
