@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "flipx": {
-    "version": "2.2.5",
+    "version": "2.2.6",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "d2ac244bd8680ba43467a5c8195b6575051f0ffeb990bf7ef526185f8e2607d7",
-    "size_bytes": 10904352
+    "sha256": "45da29a03dbfba3ea39bbf64003c5aeb9b0d320f18f64ee47910ade71535c36b",
+    "size_bytes": 10904683
   },
   "stationx": {
-    "version": "2.2.5",
+    "version": "2.2.6",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "c266d1235b0f26931164535f6640aa08fe56ff942b1a3acd05342c7c71dbfb61",
-    "size_bytes": 32104042
+    "sha256": "01ed3bca50411da59e81c2718be6816371fa892debdcf33a6816a3d4a7915041",
+    "size_bytes": 32104054
   },
-  "notes": "v2.2.5: Added account-scoped persistent ownership & Re-download subsystem (uninstalling never unpurchases; Shop Item Info syncs live entitlements and shows green 'Re-download' button for owned uninstalled games)."
+  "notes": "v2.2.6: Boot updater skips local storage scan when online version matches local; closing a webgame restarts straight to Home with --skip-update-check; FlipX webgames launch at native 640x480 with viewport/canvas containment CSS."
 }
