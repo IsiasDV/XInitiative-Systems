@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "flipx": {
-    "version": "2.2.0",
+    "version": "2.2.1",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "e6aff1a65ea4b0a96ed0f7c531ec98f29faef2886a6ca664883dc3cc3e672a76",
-    "size_bytes": 10901934
+    "sha256": "909559fccb2716a676a870692176b99953410e78f6d04e714208590648c81598",
+    "size_bytes": 10901950
   },
   "stationx": {
-    "version": "2.2.0",
+    "version": "2.2.1",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "3cc6b5c03ff75554e06bfd8a38a28d88a2e3271dd0c21c5858c633717e68c78f",
-    "size_bytes": 21084415
+    "sha256": "deb6da914eea3acdf5bcf2258b735699dc11f99938782b72dba0a52ce127c905",
+    "size_bytes": 32100997
   },
-  "notes": "v2.2.0: Added StationX 1080p/720p Resolution setting at top of Settings, and Auto-Sleep Timer (Off / 15 Min / 30 Min) on both FlipX and StationX."
+  "notes": "v2.2.1: Fixed StationX 1080p blur (DPI awareness, removed double-scaling, 2x supersampled downsample, 1920x1080 sharpened wallpapers) and added 1-min & 5-min Auto-Sleep Timer options on both systems."
 }
