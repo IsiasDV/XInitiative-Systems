@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.7",
+  "version": "2.1.8",
   "flipx": {
-    "version": "2.1.7",
+    "version": "2.1.8",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "a0c3acd9f1183bd8c966bc2f09af1dcc5b828103cca8313055a0d0ec7af03624",
-    "size_bytes": 8201863
+    "sha256": "d1bb8e2767b6871328f00568ded34a93ad064d9eef9f1a5e1afdee34bdf94ac1",
+    "size_bytes": 9976640
   },
   "stationx": {
-    "version": "2.1.7",
+    "version": "2.1.8",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "979c5e366a822b57eecea1b8dd1ccda89e2d3da4bbacca27c857b3a50d653872",
-    "size_bytes": 14182810
+    "sha256": "c66f7bcfa5bd45140309595b6b5a87be20fba23cd610fedc6d617714700e5abd",
+    "size_bytes": 19029926
   },
-  "notes": "v2.1.7: Upgraded all 6 Colorful Themes (Lime Pulse, Bubblegum, Sunbeam, Lavender, Peach Sorbet, Sky Pop) with subtle, zero-allocation dynamic card accents while keeping their clean minimalist style intact."
+  "notes": "v2.1.8: Replaced animated card accents on the 6 Colorful Themes with static, clean, unique native-resolution ThemeBg.png wallpapers for Lime Pulse, Bubblegum, Sunbeam, Lavender, Peach Sorbet, and Sky Pop."
 }
