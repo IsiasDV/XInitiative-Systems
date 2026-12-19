@@ -290,6 +290,67 @@ def effective_status(row: sqlite3.Row) -> tuple[str, str]:
     return row["status"], row["current_game"]
 
 
+def _detect_lan_ip() -> str:
+    try:
+        import socket as _sock
+        s = _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+        finally:
+            s.close()
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    return ""
+
+
+def _reconcile_pending_stripe_sessions(uid: int, only_game_id: str | None = None) -> bool:
+    """Check cached Stripe Checkout sessions for uid directly against Stripe API.
+    Unlocks ownership in SQLite immediately if paid (fixes phone redirect localhost/firewall failures)."""
+    if not _stripe_secret_key():
+        return False
+    to_check: list[tuple[tuple[int, str], dict]] = []
+    with _CHECKOUT_LOCK:
+        for key, info in list(_ACTIVE_STRIPE_SESSIONS.items()):
+            k_uid, k_gid = key
+            if int(k_uid) != int(uid):
+                continue
+            if only_game_id and k_gid != only_game_id:
+                continue
+            sid = str(info.get("session_id", "")).strip()
+            if sid:
+                to_check.append((key, dict(info)))
+    unlocked_any = False
+    for key, info in to_check:
+        k_uid, k_gid = key
+        sid = str(info.get("session_id", "")).strip()
+        try:
+            st_c, sess = _stripe_api_request("GET", f"/v1/checkout/sessions/{sid}")
+            if st_c == 200 and isinstance(sess, dict) and sess.get("payment_status") == "paid":
+                amt = int(sess.get("amount_total") or info.get("amount_cents") or 50)
+                curr = str(sess.get("currency") or info.get("currency") or "usd").upper()
+                mode = str(info.get("mode") or _stripe_mode())
+                now_iso = datetime.now(timezone.utc).isoformat()
+                with _DB_LOCK:
+                    conn = get_conn()
+                    try:
+                        conn.execute(
+                            "INSERT OR REPLACE INTO entitlements (unique_id, game_id, amount_cents, currency, receipt_id, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (int(k_uid), str(k_gid), amt, curr, sid, mode, now_iso),
+                        )
+                        conn.commit()
+                    finally:
+                        conn.close()
+                with _CHECKOUT_LOCK:
+                    _ACTIVE_STRIPE_SESSIONS.pop(key, None)
+                unlocked_any = True
+        except Exception:
+            pass
+    return unlocked_any
+
+
 class XInitHandler(BaseHTTPRequestHandler):
     server_version = "XInitiative-Server/1.0"
 
@@ -530,6 +591,7 @@ class XInitHandler(BaseHTTPRequestHandler):
             except ValueError:
                 self._send_json(400, {"error": "Invalid user ID"})
                 return
+            _reconcile_pending_stripe_sessions(uid)
             with _DB_LOCK:
                 conn = get_conn()
                 try:
@@ -867,6 +929,7 @@ class XInitHandler(BaseHTTPRequestHandler):
             if len(raw_card) < 12 or len(raw_card) > 19:
                 self._send_json(400, {"ok": False, "status": "invalid", "error": "Enter a valid test card number (12-19 digits)."})
                 return
+            _reconcile_pending_stripe_sessions(uid, only_game_id=game_id)
             owned_row = _user_owns_game(uid, game_id)
             if owned_row:
                 self._send_json(409, {
@@ -980,6 +1043,10 @@ class XInitHandler(BaseHTTPRequestHandler):
             host_hdr = self.headers.get("Host", "127.0.0.1:8787")
             scheme = "https" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else "http"
             base_url = os.environ.get("XINIT_PUBLIC_URL", f"{scheme}://{host_hdr}").rstrip("/")
+            if ("127.0.0.1" in base_url or "localhost" in base_url) and not os.environ.get("XINIT_PUBLIC_URL"):
+                _lan = _detect_lan_ip()
+                if _lan:
+                    base_url = base_url.replace("127.0.0.1", _lan).replace("localhost", _lan)
             form = {
                 "mode": "payment",
                 "client_reference_id": f"{uid}:{game_id}",
@@ -1023,6 +1090,8 @@ class XInitHandler(BaseHTTPRequestHandler):
                         "session_id": sess.get("id", ""),
                         "checkout_url": sess.get("url", ""),
                         "mode": _stripe_mode(),
+                        "amount_cents": amount_cents,
+                        "currency": currency.upper(),
                     }
             if st_c in (200, 201) and sess.get("url"):
                 self._send_json(200, {

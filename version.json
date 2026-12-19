@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.3",
+  "version": "2.2.5",
   "flipx": {
-    "version": "2.2.3",
+    "version": "2.2.5",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "3640e625689b4ca8e1199ecc8a0d9ae677791031cd8aa07ae02e9a4e339e9fdc",
-    "size_bytes": 10903319
+    "sha256": "d2ac244bd8680ba43467a5c8195b6575051f0ffeb990bf7ef526185f8e2607d7",
+    "size_bytes": 10904352
   },
   "stationx": {
-    "version": "2.2.3",
+    "version": "2.2.5",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "1007485ea74b19d5c85b467ace66747a076204be7145d3944a577ac9f74dc376",
-    "size_bytes": 32103000
+    "sha256": "c266d1235b0f26931164535f6640aa08fe56ff942b1a3acd05342c7c71dbfb61",
+    "size_bytes": 32104042
   },
-  "notes": "v2.2.3: Fixed Data Management crash in Settings on both systems, and fixed owned mock_paid web games (like 3D SWORD) automatically installing to the Home menu."
+  "notes": "v2.2.5: Added account-scoped persistent ownership & Re-download subsystem (uninstalling never unpurchases; Shop Item Info syncs live entitlements and shows green 'Re-download' button for owned uninstalled games)."
 }
