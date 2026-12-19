@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.1.9",
+  "version": "2.2.0",
   "flipx": {
-    "version": "2.1.9",
+    "version": "2.2.0",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "a60380dfecdea211b735b9b97e25930132ba238b76c32e70a23b44e7aa07fe7b",
-    "size_bytes": 10912023
+    "sha256": "e6aff1a65ea4b0a96ed0f7c531ec98f29faef2886a6ca664883dc3cc3e672a76",
+    "size_bytes": 10901934
   },
   "stationx": {
-    "version": "2.1.9",
+    "version": "2.2.0",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "ebdedf6f5a39ebb50a213ec979b984984a82d0b805b7ace11d7d36b8f0eadee7",
-    "size_bytes": 21094146
+    "sha256": "3cc6b5c03ff75554e06bfd8a38a28d88a2e3271dd0c21c5858c633717e68c78f",
+    "size_bytes": 21084415
   },
-  "notes": "v2.1.9: Upgraded Darker profile logo (metallic) and Brighter profile logo (radiant), and added 'Rise of Lyric Themes' row with dynamic Forteresso de Beh & Ungaland themes."
+  "notes": "v2.2.0: Added StationX 1080p/720p Resolution setting at top of Settings, and Auto-Sleep Timer (Off / 15 Min / 30 Min) on both FlipX and StationX."
 }
