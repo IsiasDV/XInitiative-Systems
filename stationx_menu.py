@@ -71,6 +71,127 @@ AVAILABLE_PFPS = [
 DEFAULT_PFP = "xinit"
 STORE_STRUCT_FILE = BASE_DIR / "StoreStruct.json"
 INSTALLED_GAMES_FILE = BASE_DIR / "installed_games.json"
+
+ROL_ARCHIVE_URL = "https://riseoflyric.com/downloads/rol.tar.gz"
+ROL_INSTALL_DIR = GAMES_DIR / "rise-of-lyric"
+ROL_SYNC_META = ROL_INSTALL_DIR / ".rol_sync.json"
+
+
+def _find_rol_play_sh(root: Path) -> Path | None:
+    direct = root / "play.sh"
+    if direct.is_file():
+        return direct
+    if root.exists():
+        for cand in sorted(root.rglob("play.sh")):
+            if cand.is_file():
+                return cand
+    return None
+
+
+def _sync_rol_archive(force_check: bool = True) -> Path | None:
+    """Download & extract https://riseoflyric.com/downloads/rol.tar.gz if missing or updated; returns play.sh path."""
+    import tarfile as _tarfile
+    ROL_INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+    meta = load_json(ROL_SYNC_META, {}) if ROL_SYNC_META.exists() else {}
+    existing_sh = _find_rol_play_sh(ROL_INSTALL_DIR)
+
+    remote_etag = ""
+    remote_lm = ""
+    remote_len = ""
+    need_download = existing_sh is None
+    if force_check or need_download:
+        try:
+            req = urllib.request.Request(ROL_ARCHIVE_URL, method="HEAD", headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                remote_etag = str(resp.headers.get("ETag") or "").strip()
+                remote_lm = str(resp.headers.get("Last-Modified") or "").strip()
+                remote_len = str(resp.headers.get("Content-Length") or "").strip()
+        except Exception:
+            pass
+        if existing_sh is not None and (remote_etag or remote_lm or remote_len):
+            same_etag = (not remote_etag) or (remote_etag == str(meta.get("etag", "")))
+            same_lm = (not remote_lm) or (remote_lm == str(meta.get("last_modified", "")))
+            same_len = (not remote_len) or (remote_len == str(meta.get("content_length", "")))
+            need_download = not (same_etag and same_lm and same_len)
+
+    if need_download:
+        tmp_tar = ROL_INSTALL_DIR / "_rol_download.tar.gz"
+        try:
+            req = urllib.request.Request(ROL_ARCHIVE_URL, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                if not remote_etag:
+                    remote_etag = str(resp.headers.get("ETag") or "").strip()
+                if not remote_lm:
+                    remote_lm = str(resp.headers.get("Last-Modified") or "").strip()
+                if not remote_len:
+                    remote_len = str(resp.headers.get("Content-Length") or "").strip()
+                with tmp_tar.open("wb") as fh:
+                    while True:
+                        chunk = resp.read(262144)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+            # Clear old files except sync metadata & saves
+            for child in list(ROL_INSTALL_DIR.iterdir()):
+                if child.name in ("_rol_download.tar.gz", ".rol_sync.json", "saves"):
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    try:
+                        child.unlink()
+                    except Exception:
+                        pass
+            with _tarfile.open(str(tmp_tar), "r:gz") as tf:
+                base_resolved = ROL_INSTALL_DIR.resolve()
+                for m in tf.getmembers():
+                    if m.isdev() or m.issym() or m.islnk():
+                        continue
+                    target = (ROL_INSTALL_DIR / m.name).resolve()
+                    if base_resolved not in target.parents and target != base_resolved:
+                        continue
+                    tf.extract(m, path=str(ROL_INSTALL_DIR))
+            try:
+                tmp_tar.unlink()
+            except Exception:
+                pass
+            play_sh = _find_rol_play_sh(ROL_INSTALL_DIR)
+            if play_sh is not None:
+                try:
+                    os.chmod(play_sh, 0o755)
+                except Exception:
+                    pass
+                save_json(ROL_SYNC_META, {
+                    "archive_url": ROL_ARCHIVE_URL,
+                    "etag": remote_etag,
+                    "last_modified": remote_lm,
+                    "content_length": remote_len,
+                    "synced_at": int(time.time()),
+                    "play_sh": str(play_sh),
+                })
+                return play_sh
+        except Exception:
+            try:
+                if tmp_tar.exists():
+                    tmp_tar.unlink()
+            except Exception:
+                pass
+            return existing_sh
+    return existing_sh
+
+
+def _find_bash_executable() -> str | None:
+    if platform.system() != "Windows":
+        return shutil.which("bash") or "/bin/bash"
+    for cand in (
+        shutil.which("bash"),
+        r"C:\Program Files\Gitinash.exe",
+        r"C:\Program Files (x86)\Gitinash.exe",
+        shutil.which("sh"),
+    ):
+        if cand and Path(cand).is_file():
+            return str(cand)
+    return None
 STOREFRONT_FILE = SHOP_JSON_DIR / "storefront.json"
 PENDING_FILE = SHOP_JSON_DIR / "pending.json"
 
@@ -86,7 +207,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.14"
+APP_VERSION = "2.2.15"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -1615,7 +1736,9 @@ DEFAULT_HUB_SITES: list[dict[str, Any]] = [
         "source": "hub",
         "hub_url": "https://home.riseoflyric.com",
         "url": "https://riseoflyric.com/",
-        "description": "3D wave survival game for your browser. Solo or co-op with friends, 4 characters, fight the Behs.",
+        "archive_url": "https://riseoflyric.com/downloads/rol.tar.gz",
+        "entry_script": "play.sh",
+        "description": "3D wave survival game. Auto-syncs rol.tar.gz and launches play.sh (with web fallback).",
         "status": "Live in Browser",
         "is_web": True,
         "supports_save_sync": True,
@@ -3248,6 +3371,40 @@ class StationXApp:
         save_state = self._get_game_save_state(game.get("title", ""))
         sel_slot = int(save_state.get("selected", 1))
         game_dir = GAMES_DIR / slug
+
+        # Rise of Lyric archive auto-sync & play.sh launcher
+        _is_rol = (str(game.get("id", "")) == "rise_of_lyric") or (slug == "rise-of-lyric")
+        if _is_rol:
+            self.set_status("Checking Rise of Lyric update...", 2.5)
+            rol_sh = _sync_rol_archive(force_check=True)
+            if rol_sh is not None and rol_sh.is_file():
+                game["exe_path"] = str(rol_sh)
+                game["source"] = "rol_archive"
+                game["archive_url"] = ROL_ARCHIVE_URL
+                save_json(INSTALLED_GAMES_FILE, self.installed_games)
+                bash_exe = _find_bash_executable()
+                if bash_exe:
+                    env = os.environ.copy()
+                    env["FLIPX_SAVE_FILE"] = str(ensure_save_file_json(game.get("title", "Rise of Lyric"), slug, uid, sel_slot, storage_type="native"))
+                    env["STATIONX_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
+                    env["XINIT_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
+                    env["XINIT_SAVE_SLOT"] = str(sel_slot)
+                    env["XINIT_ACCOUNT_ID"] = str(uid)
+                    try:
+                        self.launched_proc = subprocess.Popen(
+                            [bash_exe, str(rol_sh)],
+                            cwd=str(rol_sh.parent),
+                            env=env,
+                        )
+                        self.launched_game_idx = self.home_selected_idx
+                        self.launch_start_ts = time.time()
+                        self.launch_detect_timer = 0.0
+                        self.set_status(f"Launching Rise of Lyric (play.sh)...", 4.0)
+                        return
+                    except OSError as exc:
+                        self.set_status(f"play.sh failed ({exc}); opening web fallback.", 3.5)
+                else:
+                    self.set_status("Rise of Lyric synced! Install Git Bash to run play.sh natively; opening web.", 4.0)
 
         if exe_path and Path(exe_path).exists():
             save_path, profile_path, pre_snap = _prepare_native_save_slot(
