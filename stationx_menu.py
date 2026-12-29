@@ -77,6 +77,26 @@ ROL_INSTALL_DIR = GAMES_DIR / "rise-of-lyric"
 ROL_SYNC_META = ROL_INSTALL_DIR / ".rol_sync.json"
 
 
+def _find_rol_windows_exe() -> Path | None:
+    """Locate riseoflyric.exe inside the system game folders (games/rise-of-lyric/, games/rise_of_lyric/, etc.)."""
+    candidates = [
+        GAMES_DIR / "rise-of-lyric",
+        GAMES_DIR / "rise_of_lyric",
+        GAMES_DIR,
+    ]
+    for folder in candidates:
+        if not folder.exists():
+            continue
+        for item in folder.iterdir():
+            if item.is_file() and item.name.lower() == "riseoflyric.exe":
+                return item
+    if GAMES_DIR.exists():
+        for cand in sorted(GAMES_DIR.rglob("*")):
+            if cand.is_file() and cand.name.lower() == "riseoflyric.exe":
+                return cand
+    return None
+
+
 def _find_rol_play_sh(root: Path) -> Path | None:
     direct = root / "play.sh"
     if direct.is_file():
@@ -321,7 +341,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.18"
+APP_VERSION = "2.2.19"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3486,10 +3506,45 @@ class StationXApp:
         sel_slot = int(save_state.get("selected", 1))
         game_dir = GAMES_DIR / slug
 
-        # Non-blocking Rise of Lyric update check & play.sh launch on Linux/Raspberry Pi.
-        # On Windows, skip Linux play.sh (avoids flashing devkitPro/MSYS2 bash) and open the web build cleanly.
+        # Rise of Lyric launch routing:
+        # - Windows: find & launch riseoflyric.exe from games/rise-of-lyric/ (or any games/ subfolder).
+        # - Linux / Raspberry Pi: non-blocking rol.tar.gz update check & play.sh launcher.
         _is_rol = (str(game.get("id", "")) == "rise_of_lyric") or (slug == "rise-of-lyric")
-        if _is_rol and platform.system() != "Windows":
+        if _is_rol:
+            if platform.system() == "Windows":
+                ROL_INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+                rol_exe = _find_rol_windows_exe()
+                if rol_exe is not None and rol_exe.is_file():
+                    game["exe_path"] = str(rol_exe)
+                    save_json(INSTALLED_GAMES_FILE, self.installed_games)
+                    save_path, profile_path, pre_snap = _prepare_native_save_slot(
+                        game.get("title", "Rise of Lyric"), slug, uid, sel_slot, rol_exe.parent
+                    )
+                    env = os.environ.copy()
+                    env["FLIPX_SAVE_FILE"] = str(save_path)
+                    env["STATIONX_SAVE_FILE"] = str(save_path)
+                    env["XINIT_SAVE_FILE"] = str(save_path)
+                    env["XINIT_SAVE_SLOT"] = str(sel_slot)
+                    env["XINIT_ACCOUNT_ID"] = str(uid)
+                    popen_kwargs: dict[str, Any] = {"cwd": str(rol_exe.parent), "env": env}
+                    si = subprocess.STARTUPINFO()
+                    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    si.wShowWindow = 3
+                    popen_kwargs["startupinfo"] = si
+                    try:
+                        self.launched_proc = subprocess.Popen([str(rol_exe)], **popen_kwargs)
+                        self.launched_game_idx = self.home_selected_idx
+                        self.launch_start_ts = time.time()
+                        self.launch_detect_timer = 0.0
+                        self.active_native_save_ctx = (
+                            game.get("title", "Rise of Lyric"), slug, uid, sel_slot, rol_exe.parent, save_path, profile_path, pre_snap
+                        )
+                        self.set_status(f"Launching Rise of Lyric (File {sel_slot})...", 4.0)
+                    except OSError as exc:
+                        self.set_status(f"Failed to launch riseoflyric.exe: {exc}", 4.5)
+                else:
+                    self.set_status("Drop riseoflyric.exe into games/rise-of-lyric/ to launch.", 5.0)
+                return
             if getattr(self, "_rol_skip_once", False):
                 self._rol_skip_once = False
             else:

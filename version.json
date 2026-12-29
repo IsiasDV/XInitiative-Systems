@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.18",
+  "version": "2.2.19",
   "flipx": {
-    "version": "2.2.18",
+    "version": "2.2.19",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "27b3e92711dfc1f275949b3e9aa03859c5301a821eac12574311eae048807118",
-    "size_bytes": 10916448
+    "sha256": "bff36ad784709f35aa7d2e2f936ed86e06d9da8addab8d34e5e0a350198ef452",
+    "size_bytes": 10916899
   },
   "stationx": {
-    "version": "2.2.18",
+    "version": "2.2.19",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "b4e281d0ca7bf5846ff106133afbde1cda7adf32539090a67fdac44da418d99e",
-    "size_bytes": 32115791
+    "sha256": "cd60ace0028e110f7ffa5df5f660ccc50ce54e1110a8fe3a44cf93c3eebdcffd",
+    "size_bytes": 32116192
   },
-  "notes": "v2.2.18: Windows skips Linux play.sh (fixes flashing devkitPro/MSYS2 bash terminal) and opens Rise of Lyric web version directly; Linux/Raspberry Pi keeps non-blocking rol.tar.gz update check + play.sh logging to logs/rol_play.log."
+  "notes": "v2.2.19: Windows Rise of Lyric now looks for riseoflyric.exe inside games/rise-of-lyric/ (or any games/ subfolder) and launches it directly instead of opening the website. Linux/Raspberry Pi keeps rol.tar.gz auto-sync + play.sh."
 }
