@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.17",
+  "version": "2.2.18",
   "flipx": {
-    "version": "2.2.17",
+    "version": "2.2.18",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "98c306d6e4c174ff967c291dcee2ae9fe3b345bd7f4e3beca5d0c1e5f161dc38",
-    "size_bytes": 10916269
+    "sha256": "27b3e92711dfc1f275949b3e9aa03859c5301a821eac12574311eae048807118",
+    "size_bytes": 10916448
   },
   "stationx": {
-    "version": "2.2.17",
+    "version": "2.2.18",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "85fd6233af2e148fc848f94359fbff38d227a1adeb979d34e300d9b81f98c3f2",
-    "size_bytes": 32115585
+    "sha256": "b4e281d0ca7bf5846ff106133afbde1cda7adf32539090a67fdac44da418d99e",
+    "size_bytes": 32115791
   },
-  "notes": "v2.2.17: Non-blocking Rise of Lyric update check modal with prompt to Download & Install (live MB/percent progress bar) or Play Current/Cancel before launching."
+  "notes": "v2.2.18: Windows skips Linux play.sh (fixes flashing devkitPro/MSYS2 bash terminal) and opens Rise of Lyric web version directly; Linux/Raspberry Pi keeps non-blocking rol.tar.gz update check + play.sh logging to logs/rol_play.log."
 }

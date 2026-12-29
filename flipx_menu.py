@@ -320,7 +320,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.2.17"
+APP_VERSION = "2.2.18"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -3495,9 +3495,10 @@ class FlipXApp:
         sel_slot = int(save_state.get("selected", 1))
         game_dir = GAMES_DIR / slug
 
-        # Non-blocking Rise of Lyric update check & prompt before launch
+        # Non-blocking Rise of Lyric update check & play.sh launch on Linux/Raspberry Pi.
+        # On Windows, skip Linux play.sh (avoids flashing devkitPro/MSYS2 bash) and open the web build cleanly.
         _is_rol = (str(game.get("id", "")) == "rise_of_lyric") or (slug == "rise-of-lyric")
-        if _is_rol:
+        if _is_rol and platform.system() != "Windows":
             if getattr(self, "_rol_skip_once", False):
                 self._rol_skip_once = False
             else:
@@ -7396,7 +7397,10 @@ class FlipXApp:
                 env["XINIT_SAVE_SLOT"] = str(sel_slot)
                 env["XINIT_ACCOUNT_ID"] = str(uid)
                 try:
-                    self.launched_proc = subprocess.Popen([bash_exe, str(rol_sh)], cwd=str(rol_sh.parent), env=env)
+                    _rol_log_dir = BASE_DIR / "logs"
+                    _rol_log_dir.mkdir(parents=True, exist_ok=True)
+                    _rol_log = (_rol_log_dir / "rol_play.log").open("a", encoding="utf-8")
+                    self.launched_proc = subprocess.Popen([bash_exe, str(rol_sh)], cwd=str(rol_sh.parent), env=env, stdout=_rol_log, stderr=_rol_log)
                     self.launched_game_idx = self.home_selected_idx
                     self.launch_start_ts = time.time()
                     self.launch_detect_timer = 0.0
