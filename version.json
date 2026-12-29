@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.16",
+  "version": "2.2.17",
   "flipx": {
-    "version": "2.2.16",
+    "version": "2.2.17",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "9619008c98d9d3e1478b2529b4da1f8a672b136038b3a67c9c3a98d2a5a05c4d",
-    "size_bytes": 10913146
+    "sha256": "98c306d6e4c174ff967c291dcee2ae9fe3b345bd7f4e3beca5d0c1e5f161dc38",
+    "size_bytes": 10916269
   },
   "stationx": {
-    "version": "2.2.16",
+    "version": "2.2.17",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "7cf25a45f284c19a799637842b478da157582f30e956d8f63f7a9baad078aa70",
-    "size_bytes": 32112402
+    "sha256": "85fd6233af2e148fc848f94359fbff38d227a1adeb979d34e300d9b81f98c3f2",
+    "size_bytes": 32115585
   },
-  "notes": "v2.2.16: Updated shared XInitiative server URL to https://xinit.riseoflyric.com:2053 across FlipX, StationX, and server_link.example.json."
+  "notes": "v2.2.17: Non-blocking Rise of Lyric update check modal with prompt to Download & Install (live MB/percent progress bar) or Play Current/Cancel before launching."
 }

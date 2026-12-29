@@ -88,6 +88,120 @@ def _find_rol_play_sh(root: Path) -> Path | None:
     return None
 
 
+def _check_rol_update() -> dict[str, Any]:
+    """Fast HEAD check for https://riseoflyric.com/downloads/rol.tar.gz without downloading."""
+    ROL_INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+    meta = load_json(ROL_SYNC_META, {}) if ROL_SYNC_META.exists() else {}
+    existing_sh = _find_rol_play_sh(ROL_INSTALL_DIR)
+    res: dict[str, Any] = {
+        "existing_sh": str(existing_sh) if existing_sh else "",
+        "remote_etag": "",
+        "remote_lm": "",
+        "remote_len": 0,
+        "needs_update": existing_sh is None,
+        "checked_ok": False,
+        "error": "",
+    }
+    try:
+        req = urllib.request.Request(ROL_ARCHIVE_URL, method="HEAD", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            res["remote_etag"] = str(resp.headers.get("ETag") or "").strip()
+            res["remote_lm"] = str(resp.headers.get("Last-Modified") or "").strip()
+            cl = str(resp.headers.get("Content-Length") or "").strip()
+            if cl.isdigit():
+                res["remote_len"] = int(cl)
+            res["checked_ok"] = True
+    except Exception as exc:
+        res["error"] = str(exc)
+        return res
+    if existing_sh is not None and (res["remote_etag"] or res["remote_lm"] or res["remote_len"]):
+        same_etag = (not res["remote_etag"]) or (res["remote_etag"] == str(meta.get("etag", "")))
+        same_lm = (not res["remote_lm"]) or (res["remote_lm"] == str(meta.get("last_modified", "")))
+        same_len = (not res["remote_len"]) or (str(res["remote_len"]) == str(meta.get("content_length", "")))
+        res["needs_update"] = not (same_etag and same_lm and same_len)
+    return res
+
+
+def _download_and_extract_rol(progress_cb: Any = None, expected_meta: dict[str, Any] | None = None) -> tuple[Path | None, str]:
+    """Download & safely extract rol.tar.gz with live progress callback(done_bytes, total_bytes, phase)."""
+    import tarfile as _tarfile
+    ROL_INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_tar = ROL_INSTALL_DIR / "_rol_download.tar.gz"
+    remote_etag = str((expected_meta or {}).get("remote_etag", ""))
+    remote_lm = str((expected_meta or {}).get("remote_lm", ""))
+    remote_len = int((expected_meta or {}).get("remote_len", 0) or 0)
+    try:
+        req = urllib.request.Request(ROL_ARCHIVE_URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            if not remote_etag:
+                remote_etag = str(resp.headers.get("ETag") or "").strip()
+            if not remote_lm:
+                remote_lm = str(resp.headers.get("Last-Modified") or "").strip()
+            cl = str(resp.headers.get("Content-Length") or "").strip()
+            if cl.isdigit():
+                remote_len = int(cl)
+            done = 0
+            if progress_cb:
+                progress_cb(0, remote_len, "downloading")
+            with tmp_tar.open("wb") as fh:
+                while True:
+                    chunk = resp.read(131072)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    done += len(chunk)
+                    if progress_cb:
+                        progress_cb(done, remote_len, "downloading")
+        if progress_cb:
+            progress_cb(remote_len or done, remote_len or done, "extracting")
+        for child in list(ROL_INSTALL_DIR.iterdir()):
+            if child.name in ("_rol_download.tar.gz", ".rol_sync.json", "saves"):
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                try:
+                    child.unlink()
+                except Exception:
+                    pass
+        with _tarfile.open(str(tmp_tar), "r:gz") as tf:
+            base_resolved = ROL_INSTALL_DIR.resolve()
+            for m in tf.getmembers():
+                if m.isdev() or m.issym() or m.islnk():
+                    continue
+                target = (ROL_INSTALL_DIR / m.name).resolve()
+                if base_resolved not in target.parents and target != base_resolved:
+                    continue
+                tf.extract(m, path=str(ROL_INSTALL_DIR))
+        try:
+            tmp_tar.unlink()
+        except Exception:
+            pass
+        play_sh = _find_rol_play_sh(ROL_INSTALL_DIR)
+        if play_sh is None:
+            return None, "Archive extracted, but play.sh was not found."
+        try:
+            os.chmod(play_sh, 0o755)
+        except Exception:
+            pass
+        save_json(ROL_SYNC_META, {
+            "archive_url": ROL_ARCHIVE_URL,
+            "etag": remote_etag,
+            "last_modified": remote_lm,
+            "content_length": str(remote_len) if remote_len else "",
+            "synced_at": int(time.time()),
+            "play_sh": str(play_sh),
+        })
+        return play_sh, ""
+    except Exception as exc:
+        try:
+            if tmp_tar.exists():
+                tmp_tar.unlink()
+        except Exception:
+            pass
+        return None, str(exc)
+
+
 def _sync_rol_archive(force_check: bool = True) -> Path | None:
     """Download & extract https://riseoflyric.com/downloads/rol.tar.gz if missing or updated; returns play.sh path."""
     import tarfile as _tarfile
@@ -207,7 +321,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.16"
+APP_VERSION = "2.2.17"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3372,39 +3486,14 @@ class StationXApp:
         sel_slot = int(save_state.get("selected", 1))
         game_dir = GAMES_DIR / slug
 
-        # Rise of Lyric archive auto-sync & play.sh launcher
+        # Non-blocking Rise of Lyric update check & prompt before launch
         _is_rol = (str(game.get("id", "")) == "rise_of_lyric") or (slug == "rise-of-lyric")
         if _is_rol:
-            self.set_status("Checking Rise of Lyric update...", 2.5)
-            rol_sh = _sync_rol_archive(force_check=True)
-            if rol_sh is not None and rol_sh.is_file():
-                game["exe_path"] = str(rol_sh)
-                game["source"] = "rol_archive"
-                game["archive_url"] = ROL_ARCHIVE_URL
-                save_json(INSTALLED_GAMES_FILE, self.installed_games)
-                bash_exe = _find_bash_executable()
-                if bash_exe:
-                    env = os.environ.copy()
-                    env["FLIPX_SAVE_FILE"] = str(ensure_save_file_json(game.get("title", "Rise of Lyric"), slug, uid, sel_slot, storage_type="native"))
-                    env["STATIONX_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
-                    env["XINIT_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
-                    env["XINIT_SAVE_SLOT"] = str(sel_slot)
-                    env["XINIT_ACCOUNT_ID"] = str(uid)
-                    try:
-                        self.launched_proc = subprocess.Popen(
-                            [bash_exe, str(rol_sh)],
-                            cwd=str(rol_sh.parent),
-                            env=env,
-                        )
-                        self.launched_game_idx = self.home_selected_idx
-                        self.launch_start_ts = time.time()
-                        self.launch_detect_timer = 0.0
-                        self.set_status(f"Launching Rise of Lyric (play.sh)...", 4.0)
-                        return
-                    except OSError as exc:
-                        self.set_status(f"play.sh failed ({exc}); opening web fallback.", 3.5)
-                else:
-                    self.set_status("Rise of Lyric synced! Install Git Bash to run play.sh natively; opening web.", 4.0)
+            if getattr(self, "_rol_skip_once", False):
+                self._rol_skip_once = False
+            else:
+                self._enter_rol_update_check(game)
+                return
 
         if exe_path and Path(exe_path).exists():
             save_path, profile_path, pre_snap = _prepare_native_save_slot(
@@ -7282,6 +7371,241 @@ class StationXApp:
 
 
 
+
+    # -----------------------------------------------------------------------
+    # RISE OF LYRIC Non-Blocking Update Check & Download Prompt
+    # -----------------------------------------------------------------------
+    def _enter_rol_update_check(self, game: dict[str, Any]) -> None:
+        self._rol_game = game
+        self._rol_prev_scene = self.scene
+        self._rol_phase = "checking"  # checking | prompt | downloading | extracting | error
+        self._rol_info = {}
+        self._rol_done = 0
+        self._rol_total = 0
+        self._rol_err = ""
+        self._rol_btn_idx = 0
+        self._rol_anim_t = 0.0
+        self._rol_pending_launch = None
+        self.scene = "ROL_UPDATE"
+
+        def _worker() -> None:
+            info = _check_rol_update()
+            self._rol_info = info
+            if info.get("checked_ok") and not info.get("needs_update") and info.get("existing_sh"):
+                self._rol_pending_launch = info["existing_sh"]
+                self._rol_phase = "done_launch"
+            elif (not info.get("checked_ok")) and info.get("existing_sh"):
+                self._rol_pending_launch = info["existing_sh"]
+                self._rol_phase = "done_launch_offline"
+            elif info.get("checked_ok") and info.get("needs_update"):
+                self._rol_btn_idx = 0
+                self._rol_phase = "prompt"
+            else:
+                self._rol_err = str(info.get("error") or "Could not reach riseoflyric.com")
+                self._rol_btn_idx = 0
+                self._rol_phase = "error"
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _start_rol_download(self) -> None:
+        if self._rol_phase in ("downloading", "extracting"):
+            return
+        self._rol_phase = "downloading"
+        self._rol_done = 0
+        self._rol_total = int(self._rol_info.get("remote_len", 0) or 0)
+        info_snap = dict(self._rol_info)
+
+        def _prog(done: int, total: int, phase: str) -> None:
+            self._rol_done = done
+            self._rol_total = total
+            if phase == "extracting":
+                self._rol_phase = "extracting"
+
+        def _worker() -> None:
+            play_sh, err = _download_and_extract_rol(progress_cb=_prog, expected_meta=info_snap)
+            if play_sh is not None:
+                self._rol_pending_launch = str(play_sh)
+                self._rol_phase = "done_launch"
+            else:
+                self._rol_err = err or "Download failed."
+                self._rol_btn_idx = 0
+                self._rol_phase = "error"
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _finish_rol_launch(self, play_sh_str: str | None, fallback_web: bool = False) -> None:
+        game = self._rol_game
+        self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+        if game is None:
+            return
+        if not fallback_web and play_sh_str and Path(play_sh_str).is_file():
+            rol_sh = Path(play_sh_str)
+            slug = _slugify(game.get("title", "Rise of Lyric"))
+            save_state = self._get_game_save_state(game.get("title", ""))
+            sel_slot = int(save_state.get("selected", 1))
+            uid = int(self.account.get("uniqueID", 0))
+            game["exe_path"] = str(rol_sh)
+            game["source"] = "rol_archive"
+            game["archive_url"] = ROL_ARCHIVE_URL
+            save_json(INSTALLED_GAMES_FILE, self.installed_games)
+            bash_exe = _find_bash_executable()
+            if bash_exe:
+                env = os.environ.copy()
+                env["FLIPX_SAVE_FILE"] = str(ensure_save_file_json(game.get("title", "Rise of Lyric"), slug, uid, sel_slot, storage_type="native"))
+                env["STATIONX_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
+                env["XINIT_SAVE_FILE"] = env["FLIPX_SAVE_FILE"]
+                env["XINIT_SAVE_SLOT"] = str(sel_slot)
+                env["XINIT_ACCOUNT_ID"] = str(uid)
+                try:
+                    self.launched_proc = subprocess.Popen([bash_exe, str(rol_sh)], cwd=str(rol_sh.parent), env=env)
+                    self.launched_game_idx = self.home_selected_idx
+                    self.launch_start_ts = time.time()
+                    self.launch_detect_timer = 0.0
+                    self.set_status("Launching Rise of Lyric (play.sh)...", 4.0)
+                    return
+                except OSError as exc:
+                    self.set_status(f"play.sh failed ({exc}); opening web fallback.", 3.5)
+            else:
+                self.set_status("Synced! Install Git Bash for play.sh; opening web version.", 4.0)
+        # Fallback to web launch skipping ROL check
+        self._rol_skip_once = True
+        self._launch_game(game)
+
+    def update_rol_update(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
+        self._rol_anim_t = getattr(self, "_rol_anim_t", 0.0) + dt
+        phase = getattr(self, "_rol_phase", "checking")
+        if phase == "done_launch":
+            self._finish_rol_launch(self._rol_pending_launch, fallback_web=False)
+            return
+        if phase == "done_launch_offline":
+            self.set_status("Offline — launching local Rise of Lyric.", 3.0)
+            self._finish_rol_launch(self._rol_pending_launch, fallback_web=False)
+            return
+        if phase not in ("prompt", "error"):
+            for ev in events:
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+                    return
+            return
+
+        has_local = bool(self._rol_info.get("existing_sh"))
+        box = pygame.Rect((NATIVE_W - 720) // 2, (NATIVE_H - 310) // 2, 720, 310)
+        total_bw = 280 * 2 + 30
+        b1 = pygame.Rect(box.centerx - total_bw // 2, box.bottom - 48 - 28, 280, 48)
+        b2 = pygame.Rect(b1.right + 30, b1.y, 280, 48)
+
+        def _act(idx: int) -> None:
+            if phase == "prompt":
+                if idx == 0:
+                    self._start_rol_download()
+                elif has_local:
+                    self._finish_rol_launch(str(self._rol_info.get("existing_sh")), fallback_web=False)
+                else:
+                    self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+            else:
+                if idx == 0:
+                    self._enter_rol_update_check(self._rol_game)
+                else:
+                    self._finish_rol_launch(None, fallback_web=True)
+
+        for ev in events:
+            if ev.type == pygame.MOUSEMOTION:
+                if b1.collidepoint(mouse_pos):
+                    self._rol_btn_idx = 0
+                elif b2.collidepoint(mouse_pos):
+                    self._rol_btn_idx = 1
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if b1.collidepoint(mouse_pos):
+                    _act(0)
+                    return
+                if b2.collidepoint(mouse_pos):
+                    _act(1)
+                    return
+            elif ev.type == pygame.KEYDOWN:
+                if ev.key == pygame.K_ESCAPE:
+                    self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+                    return
+                elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                    self._rol_btn_idx = 1 - self._rol_btn_idx
+                elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    _act(self._rol_btn_idx)
+                    return
+
+        acts = self.ctrl_actions
+        if "back" in acts:
+            self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+            return
+        if "dpad_left" in acts or "dpad_right" in acts:
+            self._rol_btn_idx = 1 - self._rol_btn_idx
+        elif "confirm" in acts:
+            _act(self._rol_btn_idx)
+
+    def draw_rol_update(self, surf: pygame.Surface) -> None:
+        bg_col, card_col, sel_col, brd_col = self._theme_colors()
+        self._draw_theme_bg(surf)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
+        b_font = self.assets.font("Roboto-Regular.ttf", 20)
+        s_font = self.assets.font("Roboto-Regular.ttf", 15)
+
+        box = pygame.Rect((NATIVE_W - 720) // 2, (NATIVE_H - 310) // 2, 720, 310)
+        self._draw_themed_card(surf, box, card_col, brd_col, 2, 14, is_foc=True)
+
+        phase = getattr(self, "_rol_phase", "checking")
+        has_local = bool(self._rol_info.get("existing_sh"))
+        dots = "." * (int(self._rol_anim_t * 3.0) % 4)
+
+        if phase == "checking":
+            self._blit_text_centered(surf, h_font.render("Rise of Lyric", True, (255, 255, 255)), (box.centerx, box.y + 72))
+            self._blit_text_centered(surf, b_font.render(f"Checking for updates{dots}", True, (215, 232, 255)), (box.centerx, box.centery + 6))
+            self._blit_text_centered(surf, s_font.render("riseoflyric.com/downloads/rol.tar.gz", True, (155, 180, 212)), (box.centerx, box.bottom - 46))
+        elif phase == "prompt":
+            title = "Update Available!" if has_local else "Download Rise of Lyric"
+            sz = int(self._rol_info.get("remote_len", 0) or 0)
+            sz_txt = f"  ({sz / 1048576:.1f} MB)" if sz > 0 else ""
+            sub = f"A newer build of Rise of Lyric is ready{sz_txt}." if has_local else f"Ready to download and extract{sz_txt}."
+            self._blit_text_centered(surf, h_font.render(title, True, (255, 232, 128)), (box.centerx, box.y + 62))
+            self._blit_text_centered(surf, b_font.render(sub, True, (228, 238, 255)), (box.centerx, box.y + 132))
+            self._blit_text_centered(surf, s_font.render("Download & install now before launching?", True, (175, 198, 228)), (box.centerx, box.y + 172))
+            total_bw = 280 * 2 + 30
+            b1 = pygame.Rect(box.centerx - total_bw // 2, box.bottom - 48 - 28, 280, 48)
+            b2 = pygame.Rect(b1.right + 30, b1.y, 280, 48)
+            self._draw_themed_card(surf, b1, (44, 126, 72) if self._rol_btn_idx == 0 else card_col, (128, 245, 165) if self._rol_btn_idx == 0 else brd_col, 2, 10, is_foc=(self._rol_btn_idx == 0))
+            self._blit_text_centered(surf, s_font.render("Download & Install", True, (255, 255, 255)), b1.center)
+            self._draw_themed_card(surf, b2, sel_col if self._rol_btn_idx == 1 else card_col, brd_col, 2 if self._rol_btn_idx == 1 else 1, 10, is_foc=(self._rol_btn_idx == 1))
+            self._blit_text_centered(surf, s_font.render("Play Current" if has_local else "Cancel", True, (240, 245, 255)), b2.center)
+        elif phase in ("downloading", "extracting"):
+            label = f"Downloading Update{dots}" if phase == "downloading" else f"Extracting Archive{dots}"
+            self._blit_text_centered(surf, h_font.render(label, True, (255, 255, 255)), (box.centerx, box.y + 64))
+            bar_w = box.w - 100
+            bar_r = pygame.Rect(box.centerx - bar_w // 2, box.centery - 10, bar_w, 26)
+            pygame.draw.rect(surf, (18, 24, 38), bar_r, border_radius=13)
+            pct = (self._rol_done / float(self._rol_total)) if self._rol_total > 0 else 0.0
+            pct = max(0.0, min(1.0, pct))
+            fill_w = int(bar_r.w * (1.0 if phase == "extracting" else pct))
+            if fill_w > 0:
+                pygame.draw.rect(surf, (88, 224, 148), pygame.Rect(bar_r.x, bar_r.y, fill_w, bar_r.h), border_radius=13)
+            pygame.draw.rect(surf, brd_col, bar_r, 1, border_radius=13)
+            if phase == "downloading" and self._rol_total > 0:
+                ptxt = f"{self._rol_done / 1048576:.1f} / {self._rol_total / 1048576:.1f} MB  ({int(pct * 100)}%)"
+            elif phase == "downloading":
+                ptxt = f"{self._rol_done / 1048576:.1f} MB downloaded"
+            else:
+                ptxt = "Installing files and preparing play.sh..."
+            self._blit_text_centered(surf, s_font.render(ptxt, True, (215, 232, 255)), (box.centerx, bar_r.bottom + 34))
+        else:
+            self._blit_text_centered(surf, h_font.render("Update Check Failed", True, (255, 148, 148)), (box.centerx, box.y + 62))
+            err_s = str(self._rol_err or "Network error")
+            if len(err_s) > 48:
+                err_s = err_s[:45] + "..."
+            self._blit_text_centered(surf, s_font.render(err_s, True, (228, 208, 208)), (box.centerx, box.centery - 8))
+            total_bw = 280 * 2 + 30
+            b1 = pygame.Rect(box.centerx - total_bw // 2, box.bottom - 48 - 28, 280, 48)
+            b2 = pygame.Rect(b1.right + 30, b1.y, 280, 48)
+            self._draw_themed_card(surf, b1, sel_col if self._rol_btn_idx == 0 else card_col, brd_col, 2 if self._rol_btn_idx == 0 else 1, 10, is_foc=(self._rol_btn_idx == 0))
+            self._blit_text_centered(surf, s_font.render("Retry", True, (255, 255, 255)), b1.center)
+            self._draw_themed_card(surf, b2, sel_col if self._rol_btn_idx == 1 else card_col, brd_col, 2 if self._rol_btn_idx == 1 else 1, 10, is_foc=(self._rol_btn_idx == 1))
+            self._blit_text_centered(surf, s_font.render("Open Web Version", True, (240, 245, 255)), b2.center)
+
     # -----------------------------------------------------------------------
     # BLUETOOTH Menu (Built-in cross-platform Bluetooth scanner & launcher)
     # -----------------------------------------------------------------------
@@ -9115,6 +9439,9 @@ class StationXApp:
             elif self.scene == "BLUETOOTH":
                 self.update_bluetooth(dt, events, mouse_pos)
                 self.draw_bluetooth(self.canvas)
+            elif self.scene == "ROL_UPDATE":
+                self.update_rol_update(dt, events, mouse_pos)
+                self.draw_rol_update(self.canvas)
 
             if self.status_timer > 0:
                 self.status_timer -= dt
