@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.13",
+  "version": "2.2.14",
   "flipx": {
-    "version": "2.2.13",
+    "version": "2.2.14",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "b7e27233c70bafd8bb10f682cf27e8fa01a9ad0ef58a4455e560d12733a1949d",
-    "size_bytes": 10911515
+    "sha256": "4d32515920b5f54fc50839b80ed3f2837eed06f5686f83db51a2a792f6b8d2fd",
+    "size_bytes": 10911529
   },
   "stationx": {
-    "version": "2.2.13",
+    "version": "2.2.14",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "35db38a33467384511280e01077f9b808758674ab00a577fa8b46eb9edd44328",
-    "size_bytes": 32110828
+    "sha256": "1baff0bcce8d7ae19ec9c486954b43c8757c9b2e135e4a1ebbbceac76e17663f",
+    "size_bytes": 32110843
   },
-  "notes": "v2.2.13: Built-in Bluetooth menu in Settings (both systems), swapped Resolution and System Theme rows on StationX, smart-swap controller rebinding to prevent softlocks, and full unpacked assets in the repo."
+  "notes": "v2.2.14: Connected both FlipX and StationX directly to the shared public server at https://xinit.riseoflyric.com:8787 for accounts, friends, presence, and Shop/Stripe."
 }

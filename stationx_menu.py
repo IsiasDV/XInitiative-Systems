@@ -83,10 +83,10 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 ITCH_USERNAME = "IsaiahDew"
-SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
+SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.13"
+APP_VERSION = "2.2.14"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -106,7 +106,7 @@ def get_stripe_server_url() -> str:
     Priority:
       1. STRIPE_SERVER_URL or XINIT_STRIPE_SERVER_URL env var
       2. server_link.json next to the console script ({"stripe_server_url": "https://..."})
-      3. SERVER_URL fallback (default local http://127.0.0.1:8787)
+      3. SERVER_URL fallback (default public https://xinit.riseoflyric.com:8787)
     """
     env_url = (
         os.environ.get("STRIPE_SERVER_URL", "").strip()
@@ -155,8 +155,8 @@ def _http_json_request(base_url: str, method: str, endpoint: str, payload: dict[
 
 
 def api_request(method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
-    """Call the XInitiative online server; returns (http_status, json_dict)."""
-    return _http_json_request(SERVER_URL, method, endpoint, payload=payload, timeout=timeout)
+    """Call the shared XInitiative online server (server_link.json / XINIT_SERVER_URL / default public host)."""
+    return _http_json_request(get_stripe_server_url(), method, endpoint, payload=payload, timeout=timeout)
 
 
 def store_api_request(method: str, endpoint: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> tuple[int, dict[str, Any]]:
