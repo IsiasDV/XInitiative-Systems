@@ -204,10 +204,10 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 ITCH_USERNAME = "IsaiahDew"
-SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:8787").rstrip("/")
+SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.15"
+APP_VERSION = "2.2.16"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -227,7 +227,7 @@ def get_stripe_server_url() -> str:
     Priority:
       1. STRIPE_SERVER_URL or XINIT_STRIPE_SERVER_URL env var
       2. server_link.json next to the console script ({"stripe_server_url": "https://..."})
-      3. SERVER_URL fallback (default public https://xinit.riseoflyric.com:8787)
+      3. SERVER_URL fallback (default public https://xinit.riseoflyric.com:2053)
     """
     env_url = (
         os.environ.get("STRIPE_SERVER_URL", "").strip()

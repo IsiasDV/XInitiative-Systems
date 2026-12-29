@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.15",
+  "version": "2.2.16",
   "flipx": {
-    "version": "2.2.15",
+    "version": "2.2.16",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "f6b37102c55d85ebabb178f522e410d7472a7d4720918082af226b83a6f5c48a",
-    "size_bytes": 10913143
+    "sha256": "9619008c98d9d3e1478b2529b4da1f8a672b136038b3a67c9c3a98d2a5a05c4d",
+    "size_bytes": 10913146
   },
   "stationx": {
-    "version": "2.2.15",
+    "version": "2.2.16",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "06ce11e6360fb2d8385a0efd34eefb665ee3281f866d603ca6b7728b340b6180",
-    "size_bytes": 32112400
+    "sha256": "7cf25a45f284c19a799637842b478da157582f30e956d8f63f7a9baad078aa70",
+    "size_bytes": 32112402
   },
-  "notes": "v2.2.15: Auto-downloads, verifies ETag/Last-Modified, extracts https://riseoflyric.com/downloads/rol.tar.gz into games/rise-of-lyric/, marks installed, and launches play.sh on every Rise of Lyric launch."
+  "notes": "v2.2.16: Updated shared XInitiative server URL to https://xinit.riseoflyric.com:2053 across FlipX, StationX, and server_link.example.json."
 }
