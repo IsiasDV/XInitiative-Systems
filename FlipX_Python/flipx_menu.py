@@ -314,6 +314,79 @@ def _sync_rol_archive(force_check: bool = True) -> Path | None:
     return existing_sh
 
 
+
+def _frame_win32_exe_to_flipx(proc: Any) -> None:
+    """Force a Windows native game window into FlipX's exact centered full-height 4:3 pillarbox."""
+    if platform.system() != "Windows" or proc is None:
+        return
+
+    def _worker() -> None:
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            sw = int(user32.GetSystemMetrics(0)) or 1280
+            sh = int(user32.GetSystemMetrics(1)) or 720
+            cw = min(sw, int(round(sh * (NATIVE_W / float(NATIVE_H)))))
+            cx = max(0, (sw - cw) // 2)
+
+            GWL_STYLE = -16
+            WS_POPUP = 0x80000000
+            WS_VISIBLE = 0x10000000
+            WS_CAPTION = 0x00C00000
+            WS_THICKFRAME = 0x00040000
+            WS_MINIMIZEBOX = 0x00020000
+            WS_MAXIMIZEBOX = 0x00010000
+            WS_SYSMENU = 0x00080000
+            WS_BORDER = 0x00800000
+            STRIP_MASK = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER
+            HWND_TOPMOST = -1
+            SWP_FRAMECHANGED = 0x0020
+            SWP_SHOWWINDOW = 0x0040
+
+            EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            target_pid = int(getattr(proc, "pid", 0) or 0)
+            if target_pid <= 0:
+                return
+
+            framed_hwnds: set[int] = set()
+            t_start = time.time()
+            while proc.poll() is None:
+                found: list[int] = []
+
+                def _enum_cb(hwnd: int, _lparam: int) -> bool:
+                    if not user32.IsWindowVisible(hwnd):
+                        return True
+                    pid = wintypes.DWORD(0)
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if int(pid.value) == target_pid:
+                        rect = wintypes.RECT()
+                        if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                            if (rect.right - rect.left) >= 160 and (rect.bottom - rect.top) >= 120:
+                                found.append(int(hwnd))
+                    return True
+
+                user32.EnumWindows(EnumProc(_enum_cb), 0)
+                for hwnd in found:
+                    rect = wintypes.RECT()
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                    cur_x, cur_y = int(rect.left), int(rect.top)
+                    cur_w, cur_h = int(rect.right - rect.left), int(rect.bottom - rect.top)
+                    need_pos = (hwnd not in framed_hwnds) or abs(cur_x - cx) > 4 or abs(cur_y) > 4 or abs(cur_w - cw) > 4 or abs(cur_h - sh) > 4
+                    if need_pos:
+                        style = user32.GetWindowLongW(hwnd, GWL_STYLE)
+                        new_style = (style & ~STRIP_MASK) | WS_POPUP | WS_VISIBLE
+                        if new_style != style:
+                            user32.SetWindowLongW(hwnd, GWL_STYLE, new_style)
+                        user32.SetWindowPos(hwnd, HWND_TOPMOST, cx, 0, cw, sh, SWP_FRAMECHANGED | SWP_SHOWWINDOW)
+                        framed_hwnds.add(hwnd)
+                elapsed = time.time() - t_start
+                time.sleep(0.15 if elapsed < 12.0 else 0.5)
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
 def _find_bash_executable() -> str | None:
     if platform.system() != "Windows":
         return shutil.which("bash") or "/bin/bash"
@@ -340,7 +413,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.2.19"
+APP_VERSION = "2.2.20"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -3538,10 +3611,14 @@ class FlipXApp:
                     popen_kwargs: dict[str, Any] = {"cwd": str(rol_exe.parent), "env": env}
                     si = subprocess.STARTUPINFO()
                     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                    si.wShowWindow = 3
+                    si.wShowWindow = 1  # SW_SHOWNORMAL so FlipX can position it into exact 4:3 bounds
                     popen_kwargs["startupinfo"] = si
+                    env["FLIPX_WIDTH"] = str(NATIVE_W)
+                    env["FLIPX_HEIGHT"] = str(NATIVE_H)
+                    env["FLIPX_WINDOWED"] = "1"
                     try:
                         self.launched_proc = subprocess.Popen([str(rol_exe)], **popen_kwargs)
+                        _frame_win32_exe_to_flipx(self.launched_proc)
                         self.launched_game_idx = self.home_selected_idx
                         self.launch_start_ts = time.time()
                         self.launch_detect_timer = 0.0
@@ -3576,10 +3653,15 @@ class FlipXApp:
             if platform.system() == "Windows":
                 si = subprocess.STARTUPINFO()
                 si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                si.wShowWindow = 3  # SW_MAXIMIZE / fullscreen launch
+                si.wShowWindow = 1  # SW_SHOWNORMAL so FlipX can position it into exact 4:3 bounds
                 popen_kwargs["startupinfo"] = si
+                env["FLIPX_WIDTH"] = str(NATIVE_W)
+                env["FLIPX_HEIGHT"] = str(NATIVE_H)
+                env["FLIPX_WINDOWED"] = "1"
             try:
                 self.launched_proc = subprocess.Popen(cmd, **popen_kwargs)
+                if platform.system() == "Windows":
+                    _frame_win32_exe_to_flipx(self.launched_proc)
                 self.launched_game_idx = self.home_selected_idx
                 self.launch_start_ts = time.time()
                 self.launch_detect_timer = 0.0

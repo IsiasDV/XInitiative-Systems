@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.19",
+  "version": "2.2.20",
   "flipx": {
-    "version": "2.2.19",
+    "version": "2.2.20",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "bff36ad784709f35aa7d2e2f936ed86e06d9da8addab8d34e5e0a350198ef452",
-    "size_bytes": 10916899
+    "sha256": "ecf75b9e3ef8f7ee9691a1ae3669ede35d6c940034c569c7dd93b54f01b959d7",
+    "size_bytes": 10918021
   },
   "stationx": {
-    "version": "2.2.19",
+    "version": "2.2.20",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "cd60ace0028e110f7ffa5df5f660ccc50ce54e1110a8fe3a44cf93c3eebdcffd",
-    "size_bytes": 32116192
+    "sha256": "479cdc5107a78c899acd19cd0ad2b446198646fbcd6ed76e023cfd516e90293b",
+    "size_bytes": 32116190
   },
-  "notes": "v2.2.19: Windows Rise of Lyric now looks for riseoflyric.exe inside games/rise-of-lyric/ (or any games/ subfolder) and launches it directly instead of opening the website. Linux/Raspberry Pi keeps rol.tar.gz auto-sync + play.sh."
+  "notes": "v2.2.20: FlipX now frames Windows native .exe games (including riseoflyric.exe) into the exact centered full-height 4:3 pillarbox bounds with borderless window styling and FLIPX_WIDTH/HEIGHT/WINDOWED env vars."
 }
