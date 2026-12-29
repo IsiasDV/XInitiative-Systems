@@ -86,7 +86,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.12"
+APP_VERSION = "2.2.13"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -2763,13 +2763,23 @@ class ControllerManager:
             save_json(CONTROLLER_CONFIG_FILE, self.config)
         return bindings
 
-    def set_binding(self, action: str, binding: dict[str, Any]) -> None:
+    def set_binding(self, action: str, binding: dict[str, Any]) -> str | None:
         js = self.active_device()
         if not js:
-            return
+            return None
         cfg = self._ensure_device_config(js)
-        cfg["bindings"][action] = binding
+        bindings = cfg["bindings"]
+        old_binding = bindings.get(action)
+        swapped_with: str | None = None
+        for other_act, other_bind in list(bindings.items()):
+            if other_act != action and other_bind == binding:
+                if old_binding is not None:
+                    bindings[other_act] = old_binding
+                swapped_with = other_act
+                break
+        bindings[action] = binding
         save_json(CONTROLLER_CONFIG_FILE, self.config)
+        return swapped_with
 
     def apply_preset(self, profile: str) -> None:
         js = self.active_device()
@@ -6662,9 +6672,13 @@ class StationXApp:
                 raw = self.ctrl.capture_raw_event(ev)
                 if raw is not None:
                     act_key, act_label = CONTROLLER_ACTIONS[self.ctrl_sel_idx]
-                    self.ctrl.set_binding(act_key, raw)
+                    swapped_key = self.ctrl.set_binding(act_key, raw)
                     self.ctrl_listening = False
-                    self.set_status(f"Assigned {act_label} -> {format_binding_label(raw)}", 2.5)
+                    if swapped_key:
+                        swapped_label = dict(CONTROLLER_ACTIONS).get(swapped_key, swapped_key)
+                        self.set_status(f"Swapped {act_label} <-> {swapped_label} ({format_binding_label(raw)})", 3.0)
+                    else:
+                        self.set_status(f"Assigned {act_label} -> {format_binding_label(raw)}", 2.5)
                     return
             return
 
@@ -6965,7 +6979,7 @@ class StationXApp:
 
     def enter_settings(self) -> None:
         prev_s = getattr(self, "scene", "")
-        self.play_sfx("prev" if prev_s in ("DATA", "THEME", "CONTROLLER", "UPDATES") else "next")
+        self.play_sfx("prev" if prev_s in ("DATA", "THEME", "CONTROLLER", "UPDATES", "BLUETOOTH") else "next")
         self.scene = "SETTINGS"
         self.btn_set_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
         self.set_focus_idx = 0  # 0..7 rows
@@ -6973,10 +6987,10 @@ class StationXApp:
 
     def _activate_setting_row(self, idx: int) -> None:
         if idx == 0:
+            self.enter_theme()
+        elif idx == 1:
             cur_res = str(self.sys_settings.get("resolution", "1080p"))
             self._apply_resolution("720p" if cur_res == "1080p" else "1080p")
-        elif idx == 1:
-            self.enter_theme()
         elif idx == 2:
             cur = not bool(self.sys_settings.get("fast_anim", False))
             self.sys_settings["fast_anim"] = cur
@@ -6985,12 +6999,14 @@ class StationXApp:
         elif idx == 3:
             self._cycle_auto_sleep()
         elif idx == 4:
-            self.enter_data_mgmt()
+            self.enter_bluetooth()
         elif idx == 5:
-            self.enter_controller()
+            self.enter_data_mgmt()
         elif idx == 6:
-            self.enter_account()
+            self.enter_controller()
         elif idx == 7:
+            self.enter_account()
+        elif idx == 8:
             self.enter_updates()
 
     def update_settings(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
@@ -7013,8 +7029,8 @@ class StationXApp:
                         self.set_close_focused = False
                         self.set_focus_idx = 0
                     else:
-                        self.set_focus_idx = min(7, self.set_focus_idx + 1)
-                elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT) and not self.set_close_focused and self.set_focus_idx in (0, 2, 3):
+                        self.set_focus_idx = min(8, self.set_focus_idx + 1)
+                elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT) and not self.set_close_focused and self.set_focus_idx in (1, 2, 3):
                     self._activate_setting_row(self.set_focus_idx)
                     return
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
@@ -7024,8 +7040,8 @@ class StationXApp:
                     self._activate_setting_row(self.set_focus_idx)
                     return
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                for i in range(8):
-                    row_r = pygame.Rect(240, 148 + i * 62, 800, 52)
+                for i in range(9):
+                    row_r = pygame.Rect(240, 138 + i * 56, 800, 47)
                     if row_r.collidepoint(mouse_pos):
                         self.set_close_focused = False
                         self.set_focus_idx = i
@@ -7053,8 +7069,8 @@ class StationXApp:
                 else:
                     self.set_focus_idx -= 1
             elif "dpad_down" in acts:
-                self.set_focus_idx = min(7, self.set_focus_idx + 1)
-            elif ("dpad_left" in acts or "dpad_right" in acts) and self.set_focus_idx in (0, 2, 3):
+                self.set_focus_idx = min(8, self.set_focus_idx + 1)
+            elif ("dpad_left" in acts or "dpad_right" in acts) and self.set_focus_idx in (1, 2, 3):
                 self._activate_setting_row(self.set_focus_idx)
                 return
             elif "confirm" in acts:
@@ -7075,23 +7091,24 @@ class StationXApp:
         cur_res = str(self.sys_settings.get("resolution", "1080p"))
         res_label = "1080p (1920x1080)" if cur_res != "720p" else "720p (1280x720)"
         rows = [
-            ("Resolution", res_label),
             ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical', 'lime_pulse': 'Lime Pulse', 'bubblegum': 'Bubblegum', 'sunbeam': 'Sunbeam', 'lavender': 'Lavender', 'peach_sorbet': 'Peach Sorbet', 'sky_pop': 'Sky Pop', 'forteresso': 'Forteresso de Beh', 'ungaland': 'Ungaland' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("Resolution", res_label),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Auto-Sleep Timer", self._auto_sleep_label()),
+            ("Bluetooth", "Manage ->"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
             ("Account Settings", "Manage ->"),
             ("System Updates", f"v{APP_VERSION} ->"),
         ]
         for i, (label, val) in enumerate(rows):
-            ry = 148 + i * 62
-            r_base = pygame.Rect(240, ry, 800, 52)
+            ry = 138 + i * 56
+            r_base = pygame.Rect(240, ry, 800, 47)
             is_sel = (not self.set_close_focused) and (self.set_focus_idx == i)
             r = self._anim_rect(f"set_row_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
             self._draw_themed_card(surf, r, sel_col if is_sel else card_col, brd_col, 3 if is_sel else 1, 12, is_foc=is_sel)
             l_surf = b_font.render(label, True, (245, 248, 255))
-            v_col = (150, 225, 255) if i in (0, 2, 3) else ((130, 245, 175) if i == 7 else (220, 232, 255))
+            v_col = (150, 225, 255) if i in (1, 2, 3) else ((130, 245, 175) if i == 8 else (220, 232, 255))
             v_surf = b_font.render(val, True, v_col)
             surf.blit(l_surf, l_surf.get_rect(midleft=(r.x + 36, r.centery)))
             surf.blit(v_surf, v_surf.get_rect(midright=(r.right - 36, r.centery)))
@@ -7106,6 +7123,272 @@ class StationXApp:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_set_close.rect.inflate(8, 8), 3, border_radius=12)
 
 
+
+
+    # -----------------------------------------------------------------------
+    # BLUETOOTH Menu (Built-in cross-platform Bluetooth scanner & launcher)
+    # -----------------------------------------------------------------------
+    def _bt_open_os_settings(self) -> None:
+        try:
+            if sys.platform == "win32":
+                os.startfile("ms-settings:bluetooth")
+                self.set_status("Opened Windows Bluetooth Settings", 2.5)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.BluetoothSettings"])
+                self.set_status("Opened macOS Bluetooth Settings", 2.5)
+            else:
+                for cmd in (["blueman-manager"], ["gnome-control-center", "bluetooth"]):
+                    try:
+                        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self.set_status("Opened Bluetooth Manager", 2.5)
+                        return
+                    except Exception:
+                        pass
+                self.set_status("Use bluetoothctl or Scan below on Linux", 2.5)
+        except Exception:
+            self.set_status("Could not open OS Bluetooth settings", 2.5)
+
+    def _bt_scan_worker(self) -> None:
+        devices: list[dict[str, str]] = []
+        note = ""
+        try:
+            if sys.platform == "win32":
+                kw: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 10}
+                kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                ps_cmd = (
+                    "Get-PnpDevice -Class Bluetooth | "
+                    "Select-Object FriendlyName,Status,InstanceId | "
+                    "ConvertTo-Json -Compress"
+                )
+                res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], **kw)
+                raw = (res.stdout or "").strip()
+                if raw:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        parsed = [parsed]
+                    seen: set[str] = set()
+                    skip_terms = ("enumerator", "rfcomm", "avrcp transport", "protocol", "generic adapter", "radio")
+                    for item in parsed:
+                        name = str(item.get("FriendlyName") or "").strip()
+                        if not name or name.lower() in seen:
+                            continue
+                        if any(st in name.lower() for st in skip_terms):
+                            continue
+                        seen.add(name.lower())
+                        st_raw = str(item.get("Status") or "Unknown")
+                        status = "Connected" if st_raw.upper() == "OK" else ("Paired" if st_raw.upper() in ("UNKNOWN", "DEGRADED") else st_raw)
+                        devices.append({"name": name, "addr": str(item.get("InstanceId") or ""), "status": status})
+                note = "Click OS Pairing to pair new Bluetooth controllers or audio."
+            elif sys.platform == "darwin":
+                res = subprocess.run(["system_profiler", "SPBluetoothDataType", "-json"], capture_output=True, text=True, timeout=10)
+                data = json.loads(res.stdout or "{}")
+                for block in data.get("SPBluetoothDataType", []):
+                    for sec_key, st_label in (("device_connected", "Connected"), ("device_not_connected", "Paired")):
+                        for entry in block.get(sec_key, []) or []:
+                            if isinstance(entry, dict):
+                                for dname, meta in entry.items():
+                                    addr = str(meta.get("device_address", "")) if isinstance(meta, dict) else ""
+                                    devices.append({"name": str(dname), "addr": addr, "status": st_label})
+                note = "Click OS Pairing to add new Bluetooth devices."
+            else:
+                res = subprocess.run(["bluetoothctl", "devices"], capture_output=True, text=True, timeout=6)
+                for line in (res.stdout or "").splitlines():
+                    parts = line.strip().split(None, 2)
+                    if len(parts) >= 3 and parts[0] == "Device":
+                        mac, name = parts[1], parts[2]
+                        info = subprocess.run(["bluetoothctl", "info", mac], capture_output=True, text=True, timeout=4)
+                        connected = "Connected: yes" in (info.stdout or "")
+                        devices.append({"name": name, "addr": mac, "status": "Connected" if connected else "Paired"})
+                note = "Press Enter / A on a device to connect or disconnect."
+        except Exception as e:
+            note = f"Bluetooth scan unavailable ({type(e).__name__}). Try OS Pairing."
+        devices.sort(key=lambda d: (0 if d.get("status") == "Connected" else 1, d.get("name", "").lower()))
+        self._bt_devices = devices
+        self._bt_note = note
+        self._bt_scanning = False
+        self.ctrl.refresh_devices(announce=False)
+
+    def _bt_start_scan(self) -> None:
+        if getattr(self, "_bt_scanning", False):
+            return
+        self._bt_scanning = True
+        self._bt_note = "Scanning Bluetooth devices..."
+        threading.Thread(target=self._bt_scan_worker, daemon=True).start()
+
+    def _bt_activate_device(self, idx: int) -> None:
+        devs = getattr(self, "_bt_devices", [])
+        if idx < 0 or idx >= len(devs):
+            return
+        dev = devs[idx]
+        if sys.platform.startswith("linux") and dev.get("addr"):
+            action = "disconnect" if dev.get("status") == "Connected" else "connect"
+            self.set_status(f"{action.title()}ing {dev['name']}...", 2.5)
+            def _do() -> None:
+                try:
+                    subprocess.run(["bluetoothctl", action, dev["addr"]], capture_output=True, text=True, timeout=12)
+                except Exception:
+                    pass
+                self._bt_scan_worker()
+            threading.Thread(target=_do, daemon=True).start()
+        else:
+            self._bt_open_os_settings()
+
+    def enter_bluetooth(self) -> None:
+        self.play_sfx("next")
+        self.scene = "BLUETOOTH"
+        self.btn_bt_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
+        self._bt_devices = getattr(self, "_bt_devices", [])
+        self._bt_note = ""
+        self._bt_scanning = False
+        self.bt_focus_idx = 0
+        self.bt_close_focused = False
+        self.bt_scroll = 0
+        self._bt_start_scan()
+
+    def update_bluetooth(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
+        self.btn_bt_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.bt_close_focused))
+        devs = getattr(self, "_bt_devices", [])
+        n = len(devs)
+        btn_scan = pygame.Rect(340, 126, 280, 48)
+        btn_os = pygame.Rect(660, 126, 280, 48)
+        for ev in events:
+            if self.btn_bt_close.handle_event(ev, mouse_pos):
+                self.enter_settings()
+                return
+            if ev.type == pygame.MOUSEWHEEL and n > 6:
+                self.bt_scroll = max(0, min(max(0, n - 6), self.bt_scroll - ev.y))
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if btn_scan.collidepoint(mouse_pos):
+                    self.play_sfx("press")
+                    self._bt_start_scan()
+                    return
+                if btn_os.collidepoint(mouse_pos):
+                    self.play_sfx("press")
+                    self._bt_open_os_settings()
+                    return
+                for i in range(min(6, n - self.bt_scroll)):
+                    r = pygame.Rect(160, 198 + i * 74, 960, 60)
+                    if r.collidepoint(mouse_pos):
+                        self.bt_close_focused = False
+                        self.bt_focus_idx = self.bt_scroll + i
+                        self._bt_activate_device(self.bt_focus_idx)
+                        return
+            elif ev.type == pygame.KEYDOWN:
+                if ev.key == pygame.K_ESCAPE:
+                    self.enter_settings()
+                    return
+                elif ev.key == pygame.K_r:
+                    self._bt_start_scan()
+                    return
+                elif ev.key == pygame.K_o:
+                    self._bt_open_os_settings()
+                    return
+                elif ev.key == pygame.K_UP:
+                    if n == 0 or (not self.bt_close_focused and self.bt_focus_idx == 0):
+                        self.bt_close_focused = True
+                    elif not self.bt_close_focused:
+                        self.bt_focus_idx = max(0, self.bt_focus_idx - 1)
+                        if self.bt_focus_idx < self.bt_scroll:
+                            self.bt_scroll = self.bt_focus_idx
+                elif ev.key == pygame.K_DOWN:
+                    if self.bt_close_focused and n > 0:
+                        self.bt_close_focused = False
+                        self.bt_focus_idx = 0
+                    elif n > 0:
+                        self.bt_focus_idx = min(n - 1, self.bt_focus_idx + 1)
+                        if self.bt_focus_idx >= self.bt_scroll + 6:
+                            self.bt_scroll = self.bt_focus_idx - 5
+                elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    if self.bt_close_focused:
+                        self.enter_settings()
+                        return
+                    if n > 0:
+                        self._bt_activate_device(self.bt_focus_idx)
+                    else:
+                        self._bt_open_os_settings()
+                    return
+
+        acts = self.ctrl_actions
+        if "back" in acts:
+            self.enter_settings()
+            return
+        if "action_y" in acts:
+            self._bt_start_scan()
+            return
+        if self.bt_close_focused:
+            if "dpad_down" in acts and n > 0:
+                self.bt_close_focused = False
+                self.bt_focus_idx = 0
+            elif "confirm" in acts:
+                self.enter_settings()
+        else:
+            if "dpad_up" in acts:
+                if n == 0 or self.bt_focus_idx == 0:
+                    self.bt_close_focused = True
+                else:
+                    self.bt_focus_idx -= 1
+                    if self.bt_focus_idx < self.bt_scroll:
+                        self.bt_scroll = self.bt_focus_idx
+            elif "dpad_down" in acts and n > 0:
+                self.bt_focus_idx = min(n - 1, self.bt_focus_idx + 1)
+                if self.bt_focus_idx >= self.bt_scroll + 6:
+                    self.bt_scroll = self.bt_focus_idx - 5
+            elif "confirm" in acts:
+                if n > 0:
+                    self._bt_activate_device(self.bt_focus_idx)
+                else:
+                    self._bt_open_os_settings()
+
+    def draw_bluetooth(self, surf: pygame.Surface) -> None:
+        bg_col, card_col, sel_col, brd_col = self._theme_colors()
+        self._draw_theme_bg(surf)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 34)
+        b_font = self.assets.font("Roboto-Regular.ttf", 20)
+        s_font = self.assets.font("Roboto-Regular.ttf", 16)
+
+        self._blit_text_centered(surf, h_font.render("Bluetooth", True, (255, 255, 255)), (NATIVE_W // 2, 54))
+        note = getattr(self, "_bt_note", "") or "Scan for Bluetooth devices or open OS pairing."
+        self._blit_text_centered(surf, s_font.render(note, True, (185, 205, 232)), (NATIVE_W // 2, 96))
+
+        btn_scan_b = pygame.Rect(340, 126, 280, 48)
+        btn_os_b = pygame.Rect(660, 126, 280, 48)
+        btn_scan = self._anim_rect("bt_scan", btn_scan_b, btn_scan_b.collidepoint(self._last_mouse_pos))
+        btn_os = self._anim_rect("bt_os", btn_os_b, btn_os_b.collidepoint(self._last_mouse_pos))
+        scan_lbl = "Scanning..." if getattr(self, "_bt_scanning", False) else "Scan Devices (R / Y)"
+        self._draw_themed_card(surf, btn_scan, sel_col if btn_scan_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_scan_b.collidepoint(self._last_mouse_pos))
+        self._blit_text_centered(surf, s_font.render(scan_lbl, True, (240, 248, 255)), btn_scan.center)
+        self._draw_themed_card(surf, btn_os, sel_col if btn_os_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_os_b.collidepoint(self._last_mouse_pos))
+        self._blit_text_centered(surf, s_font.render("OS Pairing (O)", True, (240, 248, 255)), btn_os.center)
+
+        devs = getattr(self, "_bt_devices", [])
+        if not devs:
+            empty_r = pygame.Rect(220, 260, 840, 120)
+            self._draw_themed_card(surf, empty_r, card_col, brd_col, 1, 14, is_foc=False)
+            msg = "Scanning for Bluetooth devices..." if getattr(self, "_bt_scanning", False) else "No paired Bluetooth devices found yet."
+            self._blit_text_centered(surf, b_font.render(msg, True, (220, 232, 252)), (NATIVE_W // 2, empty_r.centery - 18))
+            self._blit_text_centered(surf, s_font.render("Use OS Pairing to pair a controller, then press Scan Devices.", True, (165, 185, 215)), (NATIVE_W // 2, empty_r.centery + 22))
+        else:
+            vis = devs[self.bt_scroll:self.bt_scroll + 6]
+            for i, d in enumerate(vis):
+                r_base = pygame.Rect(160, 198 + i * 74, 960, 60)
+                is_sel = (not self.bt_close_focused) and (self.bt_focus_idx == self.bt_scroll + i)
+                r = self._anim_rect(f"bt_dev_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
+                self._draw_themed_card(surf, r, sel_col if is_sel else card_col, brd_col, 3 if is_sel else 1, 12, is_foc=is_sel)
+                dname = str(d.get("name", "Unknown"))
+                if len(dname) > 54:
+                    dname = dname[:51] + "..."
+                surf.blit(b_font.render(dname, True, (245, 248, 255)), (r.x + 28, r.centery - 12))
+                st = str(d.get("status", "Paired"))
+                st_col = (120, 245, 168) if st == "Connected" else (180, 212, 252)
+                st_s = s_font.render(st, True, st_col)
+                surf.blit(st_s, st_s.get_rect(midright=(r.right - 28, r.centery)))
+
+        _cd = self.ctrl.active_device()
+        ctrl_name = _cd.get_name() if _cd is not None else "None detected"
+        self._blit_text_centered(surf, s_font.render(f"Active Controller: {ctrl_name}", True, (155, 175, 205)), (NATIVE_W // 2, 672))
+        self.btn_bt_close.draw(surf)
+        if self.ctrl.active_device() and self.bt_close_focused:
+            pygame.draw.rect(surf, (255, 225, 100), self.btn_bt_close.rect.inflate(8, 8), 3, border_radius=12)
 
     # -----------------------------------------------------------------------
     # THEME SWITCH Menu (Restored 4-row categorized picker)
@@ -8672,6 +8955,9 @@ class StationXApp:
             elif self.scene == "THEME":
                 self.update_theme(dt, events, mouse_pos)
                 self.draw_theme(self.canvas)
+            elif self.scene == "BLUETOOTH":
+                self.update_bluetooth(dt, events, mouse_pos)
+                self.draw_bluetooth(self.canvas)
 
             if self.status_timer > 0:
                 self.status_timer -= dt

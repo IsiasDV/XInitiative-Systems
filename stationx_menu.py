@@ -86,7 +86,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "http://127.0.0.1:8787").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.1.8"
+APP_VERSION = "2.2.13"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -188,7 +188,7 @@ def ensure_local_server_running() -> None:
     }
     if platform.system() == "Windows":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-    subprocess.Popen([sys.executable, str(server_script), "--port", port], **kwargs)
+    subprocess.Popen([sys.executable, str(server_script), "--host", "0.0.0.0", "--port", port], **kwargs)
     for _ in range(20):
         st, _ = api_request("GET", "/api/health", timeout=1)
         if st == 200:
@@ -868,7 +868,83 @@ def run_web_window(
         idb_json = json.dumps(initial_web_data["indexedDB"])
         social_json = json.dumps(social_ctx)
 
+        def _fit_game_to_stationx_bounds() -> None:
+            try:
+                win.evaluate_js(
+
+                    "(function(){"
+                    "function findGameIframe(){"
+                    "  var sels=['iframe.game_frame','iframe[src*=html-classic]','iframe[src*=itch.zone]','iframe[src*=hwcdn]','.iframe_placeholder iframe','.game_frame iframe','body > iframe'];"
+                    "  for(var i=0;i<sels.length;i++){"
+                    "    var el=document.querySelector(sels[i]);"
+                    "    if(el){return el;}"
+                    "  }"
+                    "  var all=document.getElementsByTagName('iframe');"
+                    "  var best=null,bestArea=0;"
+                    "  for(var j=0;j<all.length;j++){"
+                    "    var r=all[j].getBoundingClientRect();"
+                    "    var a=r.width*r.height;"
+                    "    if(r.width>=160&&r.height>=120&&a>bestArea){best=all[j];bestArea=a;}"
+                    "  }"
+                    "  return best;"
+                    "}"
+                    "function applyFit(){"
+                    "  var old=document.getElementById('flipx-fill-4x3');"
+                    "  if(old&&old.parentNode)old.parentNode.removeChild(old);"
+                    "  var st=document.getElementById('xinit-game-fit');"
+                    "  if(!st&&document.head){"
+                    "    st=document.createElement('style');st.id='xinit-game-fit';"
+                    "    document.head.appendChild(st);"
+                    "  }"
+                    "  var ifr=findGameIframe();"
+                    "  if(ifr){"
+                    "    if(st){"
+                    "      st.textContent='html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}'"
+                    "      +'header,footer,.header,.footer,.game_header,.game_comments_widget,.game_info_panel_widget,.buy_row,.game_column,.right_col,.left_col,.user_tools{display:none!important;}';"
+                    "    }"
+                    "    ifr.setAttribute('scrolling','no');"
+                    "    ifr.style.setProperty('position','fixed','important');"
+                    "    ifr.style.setProperty('top','0','important');"
+                    "    ifr.style.setProperty('left','0','important');"
+                    "    ifr.style.setProperty('right','0','important');"
+                    "    ifr.style.setProperty('bottom','0','important');"
+                    "    ifr.style.setProperty('width','100vw','important');"
+                    "    ifr.style.setProperty('height','100vh','important');"
+                    "    ifr.style.setProperty('max-width','100vw','important');"
+                    "    ifr.style.setProperty('max-height','100vh','important');"
+                    "    ifr.style.setProperty('margin','0','important');"
+                    "    ifr.style.setProperty('padding','0','important');"
+                    "    ifr.style.setProperty('border','0','important');"
+                    "    ifr.style.setProperty('transform','none','important');"
+                    "    ifr.style.setProperty('z-index','999999','important');"
+                    "    ifr.style.setProperty('background','#000','important');"
+                    "  }else{"
+                    "    if(st){"
+                    "      st.textContent='html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important;}';"
+                    "    }"
+                    "    try{"
+                    "      var vw=window.innerWidth||640,vh=window.innerHeight||480;"
+                    "      var sw=Math.max(document.documentElement.scrollWidth||vw,document.body?document.body.scrollWidth||vw:vw);"
+                    "      var sh=Math.max(document.documentElement.scrollHeight||vh,document.body?document.body.scrollHeight||vh:vh);"
+                    "      if((sw>vw+8||sh>vh+8)&&sw>0&&sh>0){"
+                    "        var sc=Math.min(vw/sw,vh/sh);"
+                    "        if(sc>0.25&&sc<0.99&&document.body){"
+                    "          document.body.style.zoom=String(sc);"
+                    "        }"
+                    "      }"
+                    "    }catch(_e){}"
+                    "  }"
+                    "  window.dispatchEvent(new Event('resize'));"
+                    "}"
+                    "applyFit();"
+                    "if(!window.__xinitFitTimer){var n=0;window.__xinitFitTimer=setInterval(function(){applyFit();if(++n>=16)clearInterval(window.__xinitFitTimer);},500);}"
+                    "})();"
+                )
+            except Exception:
+                pass
+
         def on_loaded() -> None:
+            _fit_game_to_stationx_bounds()
             js_code = f"""
             (function() {{
                 try {{
@@ -1563,18 +1639,19 @@ DEFAULT_HUB_SITES: list[dict[str, Any]] = [
     },
     {
         "id": "payment_test_demo",
-        "title": "Payment Test",
+        "title": "3D SWORD",
         "source": "mock_paid",
         "hub_url": "",
-        "url": "",
-        "price_cents": 50,
+        "url": "https://isaiahdew.itch.io/the-only-ocarina-remake-you-need",
+        "price_cents": 299,
         "currency": "USD",
-        "description": "Sandbox test item to verify $0.50 mock card checkout and ownership unlocking.",
-        "status": "Sandbox Test Item",
-        "is_web": False,
-        "supports_save_sync": False,
+        "description": "3D action-adventure prototype by IsaiahDew (GDevelop). Controller recommended; keyboard supported.",
+        "status": "Mock Checkout Item",
+        "is_web": True,
+        "supports_save_sync": True,
         "supports_friends_bridge": False,
-        "meta": ["Mock Checkout", "$0.50 USD", "Fake Cards Only"],
+        "meta": ["3D Adventure", "$2.99 USD", "Mock Checkout"],
+        "screenshots": [],
     },
 ]
 
@@ -2246,7 +2323,7 @@ class Assets:
         self._theme_bg_cache: pygame.Surface | None = None
 
     def set_theme(self, theme: str) -> None:
-        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical", "lime_pulse", "bubblegum", "sunbeam", "lavender", "peach_sorbet", "sky_pop") else "classic"
+        t = theme if theme in ("classic", "dark", "bright", "sleek", "stylish", "emptiness", "obsidian", "nordic", "crimson", "pure_gold", "fire", "mechanical", "lime_pulse", "bubblegum", "sunbeam", "lavender", "peach_sorbet", "sky_pop", "forteresso", "ungaland") else "classic"
         if t != self.theme:
             self.theme = t
             self.images.clear()
@@ -2686,13 +2763,23 @@ class ControllerManager:
             save_json(CONTROLLER_CONFIG_FILE, self.config)
         return bindings
 
-    def set_binding(self, action: str, binding: dict[str, Any]) -> None:
+    def set_binding(self, action: str, binding: dict[str, Any]) -> str | None:
         js = self.active_device()
         if not js:
-            return
+            return None
         cfg = self._ensure_device_config(js)
-        cfg["bindings"][action] = binding
+        bindings = cfg["bindings"]
+        old_binding = bindings.get(action)
+        swapped_with: str | None = None
+        for other_act, other_bind in list(bindings.items()):
+            if other_act != action and other_bind == binding:
+                if old_binding is not None:
+                    bindings[other_act] = old_binding
+                swapped_with = other_act
+                break
+        bindings[action] = binding
         save_json(CONTROLLER_CONFIG_FILE, self.config)
+        return swapped_with
 
     def apply_preset(self, profile: str) -> None:
         js = self.active_device()
@@ -2793,6 +2880,16 @@ class ControllerManager:
 class StationXApp:
     def __init__(self) -> None:
         ensure_directories()
+        if sys.platform == "win32":
+            try:
+                import ctypes as _ctypes
+                try:
+                    _ctypes.windll.shcore.SetProcessDpiAwareness(2)
+                except Exception:
+                    _ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+        os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "2")
         pygame.init()
         pygame.joystick.init()
         try:
@@ -2800,7 +2897,16 @@ class StationXApp:
         except Exception:
             pass
 
-        self.window = pygame.display.set_mode((OUTPUT_W, OUTPUT_H), pygame.FULLSCREEN | pygame.SCALED)
+        _boot_sys = load_json(SYSTEM_SETTINGS_FILE, {}) if SYSTEM_SETTINGS_FILE.exists() else {}
+        _boot_res = str(_boot_sys.get("resolution", "1080p")) if isinstance(_boot_sys, dict) else "1080p"
+        global OUTPUT_W, OUTPUT_H
+        if _boot_res == "720p":
+            OUTPUT_W, OUTPUT_H = 1280, 720
+        else:
+            OUTPUT_W, OUTPUT_H = 1920, 1080
+        self.window = pygame.display.set_mode((OUTPUT_W, OUTPUT_H), pygame.FULLSCREEN)
+        self._inactivity_sec = 0.0
+        self._is_sleeping = False
         pygame.display.set_caption("StationX Menu")
         self.canvas = pygame.Surface((NATIVE_W, NATIVE_H))
         self.clock = pygame.time.Clock()
@@ -2894,6 +3000,23 @@ class StationXApp:
         win_w, win_h = self.window.get_size()
         mx, my = pygame.mouse.get_pos()
         return int(mx * NATIVE_W / max(1, win_w)), int(my * NATIVE_H / max(1, win_h))
+
+    def _present_canvas(self) -> None:
+        win_w, win_h = self.window.get_size()
+        if (win_w, win_h) == (NATIVE_W, NATIVE_H):
+            self.window.blit(self.canvas, (0, 0))
+            return
+        # Crisp 2x integer supersample -> smoothscale downsample eliminates 1.5x bilinear text blur
+        ss_w, ss_h = NATIVE_W * 2, NATIVE_H * 2
+        if win_w <= ss_w and win_h <= ss_h:
+            hi = getattr(self, "_ss_canvas", None)
+            if hi is None or hi.get_size() != (ss_w, ss_h):
+                hi = pygame.Surface((ss_w, ss_h))
+                self._ss_canvas = hi
+            pygame.transform.scale(self.canvas, (ss_w, ss_h), hi)
+            pygame.transform.smoothscale(hi, (win_w, win_h), self.window)
+        else:
+            pygame.transform.smoothscale(self.canvas, (win_w, win_h), self.window)
 
     def set_status(self, msg: str, duration: float = 3.0) -> None:
         self.status_banner = msg
@@ -3498,7 +3621,7 @@ class StationXApp:
                         g = self.installed_games[self.launched_game_idx]
                         g["time_played_sec"] = float(g.get("time_played_sec", 0.0)) + elapsed
                         save_json(INSTALLED_GAMES_FILE, self.installed_games)
-                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])
+                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), "--skip-update-check"])
                 else:
                     self.set_status("App exited immediately after launch.", 3.5)
                     self.launched_proc = None
@@ -3796,14 +3919,74 @@ class StationXApp:
             return (30, 14, 10), (72, 34, 24), (136, 68, 42), (255, 202, 148)
         if t == "sky_pop":
             return (8, 26, 46), (20, 62, 106), (38, 114, 182), (178, 234, 255)
+        if t == "forteresso":
+            return (26, 8, 4), (72, 22, 10), (146, 44, 18), (255, 168, 62)
+        if t == "ungaland":
+            return (18, 22, 8), (44, 52, 18), (88, 104, 28), (208, 232, 68)
         return (0, 0, 0), (24, 30, 44), (38, 52, 78), (72, 92, 128)
 
     def _draw_theme_bg(self, surf: pygame.Surface) -> None:
         bg_img = self.assets.theme_bg()
         if bg_img is not None:
             surf.blit(bg_img, (0, 0))
-            return
-        surf.fill(self._theme_colors()[0])
+        else:
+            surf.fill(self._theme_colors()[0])
+        cur_t = self.sys_settings.get("theme", "classic")
+        if cur_t in ("forteresso", "ungaland"):
+            import math as _math
+            _t = pygame.time.get_ticks() * 0.001
+            _w, _h = surf.get_size()
+            _fx = getattr(self, "_rol_fx_surf", None)
+            if _fx is None or _fx.get_size() != (_w, _h):
+                _fx = pygame.Surface((_w, _h), pygame.SRCALPHA)
+                self._rol_fx_surf = _fx
+            _fx.fill((0, 0, 0, 0))
+            if cur_t == "forteresso":
+                # Pulsing molten lava heat glow along bottom edge
+                _pulse = 0.5 + 0.5 * _math.sin(_t * 2.2)
+                _band_h = max(36, _h // 4)
+                for _k in range(5):
+                    _bh = int(_band_h * (1.0 - _k * 0.18))
+                    _ba = int((18 + 14 * _pulse) * (0.45 + 0.15 * _k))
+                    pygame.draw.rect(_fx, (255, 86, 16, min(70, _ba)), (0, _h - _bh, _w, _bh))
+                # Rising volcanic embers & drifting ash
+                for _i in range(28):
+                    _seed = _i * 1.73205
+                    _spd = 0.065 + (_i % 5) * 0.018
+                    _prog = (_t * _spd + _seed * 0.37) % 1.0
+                    _ey = int(_h * (1.04 - _prog * 1.10))
+                    _ex = int(((_i * 97 + 43) % _w) + _math.sin(_t * (1.4 + (_i % 3) * 0.4) + _seed) * (10 + (_i % 4) * 5)) % _w
+                    _fade = max(0.0, min(1.0, (1.0 - _prog) * 1.4)) * max(0.0, min(1.0, _prog * 5.0))
+                    if _i % 4 == 0:
+                        _r = 2 if _w <= 640 else 3
+                        _ca = int(120 * _fade)
+                        pygame.draw.circle(_fx, (38, 22, 18, _ca), (_ex, _ey), _r)
+                    else:
+                        _r = (1 if _i % 3 else 2) if _w <= 640 else (2 if _i % 3 else 3)
+                        _gl = int(65 * _fade)
+                        _ca = int(215 * _fade)
+                        pygame.draw.circle(_fx, (255, 118, 22, _gl), (_ex, _ey), _r + 2)
+                        _col = (255, 222, 108, _ca) if _i % 3 == 0 else (255, 146, 42, _ca)
+                        pygame.draw.circle(_fx, _col, (_ex, _ey), _r)
+            else:
+                # Ungaland: drifting radioactive toxic haze & rising glowing spores
+                _pulse = 0.5 + 0.5 * _math.sin(_t * 1.35)
+                _band_h = max(40, _h // 3)
+                for _k in range(4):
+                    _by = int(_h * 0.62 + _k * (_band_h * 0.22) + _math.sin(_t * 0.7 + _k) * 8)
+                    _ba = int((12 + 10 * _pulse) * (0.6 + 0.12 * _k))
+                    pygame.draw.rect(_fx, (186, 218, 52, min(48, _ba)), (0, _by, _w, max(18, _band_h // 2)))
+                for _i in range(22):
+                    _seed = _i * 2.137
+                    _spd = 0.038 + (_i % 4) * 0.014
+                    _prog = (_t * _spd + _seed * 0.29) % 1.0
+                    _ey = int(_h * (1.03 - _prog * 1.08))
+                    _ex = int(((_i * 113 + 29) % _w) + _math.sin(_t * (0.9 + (_i % 3) * 0.28) + _seed) * (14 + (_i % 4) * 6)) % _w
+                    _fade = max(0.0, min(1.0, (1.0 - _prog) * 1.3)) * max(0.0, min(1.0, _prog * 4.5))
+                    _r = (2 if _i % 3 else 3) if _w <= 640 else (3 if _i % 3 else 5)
+                    pygame.draw.circle(_fx, (198, 232, 64, int(52 * _fade)), (_ex, _ey), _r + 3)
+                    pygame.draw.circle(_fx, (226, 250, 96, int(175 * _fade)), (_ex, _ey), _r)
+            surf.blit(_fx, (0, 0))
 
     def _draw_themed_card(
         self,
@@ -3860,6 +4043,20 @@ class StationXApp:
             pygame.draw.line(surf, pc, (rect.x + rad, rect.y + 3), (rect.right - rad, rect.y + 3), 2)
             pygame.draw.line(surf, (212, 166, 48), (rect.x + rad, rect.bottom - 3), (rect.right - rad, rect.bottom - 3), 2)
             bcol = (255, 244, 178) if is_foc else (232, 188, 68)
+        elif cur_t == "forteresso" and rect.w > 20 and rect.h > 14:
+            import math as _math
+            _p = 0.5 + 0.5 * _math.sin(pygame.time.get_ticks() * 0.004)
+            _em = (255, int(148 + 68 * _p), int(48 + 46 * _p))
+            pygame.draw.line(surf, _em if is_foc else (238, 108, 32), (rect.x + rad, rect.bottom - 2), (rect.right - rad, rect.bottom - 2), 2)
+            pygame.draw.line(surf, (255, 198, 104), (rect.x + rad + 4, rect.y + 2), (rect.right - rad - 4, rect.y + 2), 1)
+            bcol = (255, 214, 118) if is_foc else (238, 118, 42)
+        elif cur_t == "ungaland" and rect.w > 20 and rect.h > 14:
+            import math as _math
+            _p = 0.5 + 0.5 * _math.sin(pygame.time.get_ticks() * 0.0028)
+            _tx = (int(176 + 52 * _p), int(214 + 34 * _p), 64)
+            pygame.draw.line(surf, _tx if is_foc else (152, 184, 52), (rect.x + rad, rect.y + 2), (rect.right - rad, rect.y + 2), 2)
+            pygame.draw.line(surf, (198, 224, 72), (rect.x + rad + 4, rect.bottom - 2), (rect.right - rad - 4, rect.bottom - 2), 1)
+            bcol = (224, 248, 92) if is_foc else (164, 194, 56)
         pygame.draw.rect(surf, (255, 225, 100) if is_foc else bcol, rect, border_w, border_radius=rad)
 
     def draw_home(self, surf: pygame.Surface) -> None:
@@ -4774,6 +4971,7 @@ class StationXApp:
         self.shop_checkout_busy = False
         self.shop_stripe_url = ""
         self.shop_qr_surf = None
+        self.shop_qr_zoomed = False
         self.shop_qr_url_cached = ""
         self.shop_qr_loading = False
         self.shop_pay_online_rect = pygame.Rect(0, 0, 0, 0)
@@ -4786,13 +4984,29 @@ class StationXApp:
         self.owned_game_ids: set[str] = self._load_owned_games()
 
     def _load_owned_games(self) -> set[str]:
-        raw = load_json(OWNED_GAMES_FILE, [])
+        uid_key = str(int(self.account.get("uniqueID", 0) or 0))
+        raw = load_json(OWNED_GAMES_FILE, {})
+        if isinstance(raw, dict):
+            vals = raw.get(uid_key, [])
+            return {str(x) for x in vals} if isinstance(vals, list) else set()
         if isinstance(raw, list):
-            return {str(x) for x in raw}
+            # Migrate legacy flat list to the current account key
+            migrated = {str(x) for x in raw}
+            save_json(OWNED_GAMES_FILE, {uid_key: sorted(migrated)})
+            return migrated
         return set()
 
     def _save_owned_games(self, owned: set[str]) -> None:
-        save_json(OWNED_GAMES_FILE, sorted(owned))
+        uid_key = str(int(self.account.get("uniqueID", 0) or 0))
+        raw = load_json(OWNED_GAMES_FILE, {})
+        if isinstance(raw, list):
+            store = {uid_key: sorted(owned)}
+        elif isinstance(raw, dict):
+            store = dict(raw)
+            store[uid_key] = sorted(owned)
+        else:
+            store = {uid_key: sorted(owned)}
+        save_json(OWNED_GAMES_FILE, store)
 
     def _is_item_owned(self, item: dict[str, Any]) -> bool:
         price = int(item.get("price_cents", 0) or 0)
@@ -4815,7 +5029,9 @@ class StationXApp:
         def _w() -> None:
             st, res = store_api_request("GET", f"/api/store/entitlements/{uid}")
             if st == 200 and isinstance(res, dict) and isinstance(res.get("owned"), list):
-                merged = self.owned_game_ids | {str(x) for x in res["owned"]}
+                server_owned = {str(x) for x in res["owned"]}
+                # Account-scoped union keeps verified purchases persistent even after uninstalling
+                merged = self._load_owned_games() | server_owned
                 self.owned_game_ids = merged
                 self._save_owned_games(merged)
         threading.Thread(target=_w, daemon=True).start()
@@ -4829,7 +5045,7 @@ class StationXApp:
                 surf_qr = None
                 try:
                     import qrcode  # type: ignore
-                    qr = qrcode.QRCode(border=1, box_size=4)
+                    qr = qrcode.QRCode(border=2, box_size=12)
                     qr.add_data(url)
                     qr.make(fit=True)
                     img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
@@ -4878,7 +5094,8 @@ class StationXApp:
             elif st == 409 or (isinstance(res, dict) and res.get("already_owned")):
                 self.owned_game_ids.add(gid)
                 self._save_owned_games(self.owned_game_ids)
-                self.shop_checkout_msg = "Already owned - no duplicate charge."
+                self._ensure_owned_web_game_installed(item)
+                self.shop_checkout_msg = "Payment confirmed! Added to Home menu."
                 self.shop_checkout_msg_ok = True
         threading.Thread(target=_w, daemon=True).start()
 
@@ -4978,6 +5195,7 @@ class StationXApp:
                 elif st == 409 or (isinstance(res, dict) and res.get("already_owned")):
                     self.owned_game_ids.add(gid)
                     self._save_owned_games(self.owned_game_ids)
+                    self._ensure_owned_web_game_installed(item)
                     self.shop_checkout_msg = "Already owned - no duplicate charge."
                     self.shop_checkout_msg_ok = True
                     self.shop_checkout_busy = False
@@ -5014,6 +5232,7 @@ class StationXApp:
         self._check_stripe_config()
 
     def _close_mock_checkout(self) -> None:
+        self.shop_qr_zoomed = False
         self.play_sfx("back")
         self.shop_checkout_open = False
         self.shop_checkout_item = None
@@ -5077,6 +5296,7 @@ class StationXApp:
             self.shop_last_ent_poll = now_t
             self._sync_entitlements()
         if gid in self.owned_game_ids and self.shop_checkout_msg_ok is None:
+            self._ensure_owned_web_game_installed(item)
             self.shop_checkout_msg = "PAYMENT VERIFIED! Item unlocked."
             self.shop_checkout_msg_ok = True
 
@@ -5139,26 +5359,27 @@ class StationXApp:
         if meta_list and ty + sf.get_height() <= prev_r.bottom - 8:
             surf.blit(sf.render(" * ".join(meta_list[:2]), True, (165, 184, 214)), (tx, prev_r.bottom - sf.get_height() - 10))
 
-        # StationX ONLY: Scannable Phone QR Card
-        if True:
-            qr_card = pygame.Rect(prev_r.right + 22, content_top, qr_w, content_h)
-            pygame.draw.rect(surf, (250, 252, 255), qr_card, border_radius=12)
-            pygame.draw.rect(surf, (99, 91, 255), qr_card, 2, border_radius=12)
-            inner_sz = max(96, min(qr_card.w - 28, qr_card.h - 46))
-            qr_img_r = pygame.Rect(0, 0, inner_sz, inner_sz)
-            qr_img_r.midtop = (qr_card.centerx, qr_card.y + 12)
-            if self.shop_qr_surf is not None:
-                scaled_qr = pygame.transform.smoothscale(self.shop_qr_surf, (inner_sz, inner_sz))
-                surf.blit(scaled_qr, qr_img_r.topleft)
-                cap = sf.render("Scan to Pay", True, (24, 30, 48))
-                surf.blit(cap, cap.get_rect(center=(qr_card.centerx, qr_card.bottom - 16)))
-            else:
-                pygame.draw.rect(surf, (226, 232, 245), qr_img_r, border_radius=6)
-                qmsg = "Loading QR..." if (self.shop_stripe_enabled and self.shop_qr_loading) else ("QR Ready" if self.shop_stripe_enabled else "Add .env")
-                qcap = sf.render(qmsg, True, (52, 62, 84))
-                surf.blit(qcap, qcap.get_rect(center=qr_img_r.center))
-                cap = sf.render("Phone Pay QR", True, (52, 62, 84))
-                surf.blit(cap, cap.get_rect(center=(qr_card.centerx, qr_card.bottom - 16)))
+        # StationX ONLY: Selectable, Zoomable Crisp Phone QR Card
+        qr_card = pygame.Rect(prev_r.right + 22, content_top, qr_w, content_h)
+        self._last_qr_card_rect = qr_card
+        qr_foc = self.shop_checkout_focus == "qr"
+        pygame.draw.rect(surf, (250, 252, 255), qr_card, border_radius=12)
+        pygame.draw.rect(surf, (255, 215, 90) if qr_foc else (99, 91, 255), qr_card, 4 if qr_foc else 2, border_radius=12)
+        inner_sz = max(96, min(qr_card.w - 28, qr_card.h - 48))
+        qr_img_r = pygame.Rect(0, 0, inner_sz, inner_sz)
+        qr_img_r.midtop = (qr_card.centerx, qr_card.y + 12)
+        if self.shop_qr_surf is not None:
+            scaled_qr = pygame.transform.scale(self.shop_qr_surf, (inner_sz, inner_sz))
+            surf.blit(scaled_qr, qr_img_r.topleft)
+            cap = sf.render("Select to Enlarge" if not getattr(self, "shop_qr_zoomed", False) else "Click to Shrink", True, (24, 30, 48))
+            surf.blit(cap, cap.get_rect(center=(qr_card.centerx, qr_card.bottom - 16)))
+        else:
+            pygame.draw.rect(surf, (226, 232, 245), qr_img_r, border_radius=6)
+            qmsg = "Loading QR..." if (self.shop_stripe_enabled and self.shop_qr_loading) else ("QR Ready" if self.shop_stripe_enabled else "Add .env")
+            qcap = sf.render(qmsg, True, (52, 62, 84))
+            surf.blit(qcap, qcap.get_rect(center=qr_img_r.center))
+            cap = sf.render("Phone Pay QR", True, (52, 62, 84))
+            surf.blit(cap, cap.get_rect(center=(qr_card.centerx, qr_card.bottom - 16)))
 
         # Status line
         msg_col = (120, 245, 175) if self.shop_checkout_msg_ok is True else ((255, 125, 125) if self.shop_checkout_msg_ok is False else (195, 212, 238))
@@ -5179,6 +5400,29 @@ class StationXApp:
         pygame.draw.rect(surf, (74, 42, 68), can_r, border_radius=10)
         pygame.draw.rect(surf, (255, 225, 100) if can_foc else (188, 128, 176), can_r, 3 if can_foc else 1, border_radius=10)
         self._blit_text_centered(surf, bf.render("Close" if self.shop_checkout_msg_ok else "Cancel", True, (255, 255, 255)), can_r.center)
+
+        # Crisp enlarged QR overlay when selected
+        if getattr(self, "shop_qr_zoomed", False):
+            dim = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
+            dim.fill((6, 10, 18, 212))
+            surf.blit(dim, (0, 0))
+            mw, mh = 510, 540
+            modal = pygame.Rect((surf.get_width() - mw) // 2, (surf.get_height() - mh) // 2, mw, mh)
+            pygame.draw.rect(surf, (252, 253, 255), modal, border_radius=18)
+            pygame.draw.rect(surf, (99, 91, 255), modal, 4, border_radius=18)
+            q_sz = 420
+            qr_big_r = pygame.Rect(modal.centerx - q_sz // 2, modal.y + 30, q_sz, q_sz)
+            if self.shop_qr_surf is not None:
+                big_qr = pygame.transform.scale(self.shop_qr_surf, (q_sz, q_sz))
+                surf.blit(big_qr, qr_big_r.topleft)
+            else:
+                pygame.draw.rect(surf, (226, 232, 245), qr_big_r, border_radius=10)
+                qcap = bf.render("QR Not Ready", True, (42, 52, 74))
+                surf.blit(qcap, qcap.get_rect(center=qr_big_r.center))
+            title_c = bf.render("Scan to Pay with Phone", True, (22, 28, 46))
+            hint_c = sf.render("Click anywhere or press Esc / B to shrink", True, (84, 96, 122))
+            surf.blit(title_c, title_c.get_rect(center=(modal.centerx, modal.bottom - 58)))
+            surf.blit(hint_c, hint_c.get_rect(center=(modal.centerx, modal.bottom - 28)))
 
     def enter_shop(self) -> None:
         self.play_sfx("next")
@@ -5213,6 +5457,8 @@ class StationXApp:
         self.shop_view_open = True
         self.shop_view_item = dict(item)
         self.shop_view_focus = "download"
+        # Refresh account entitlements whenever inspecting a Shop item
+        self._sync_entitlements()
         self.play_sfx("next")
 
     def _close_game_view(self) -> None:
@@ -5312,8 +5558,11 @@ class StationXApp:
         can_foc = getattr(self, "shop_view_focus", "download") == "cancel"
         is_busy = bool(getattr(self, "shop_downloading", False))
 
-        dl_bg = (58, 66, 78) if (is_done or is_busy) else (38, 122, 238)
-        dl_lbl = "Downloading..." if is_busy else ("Downloaded" if is_done else "Download")
+        _pc = int(item.get("price_cents", 0) or 0)
+        _is_paid_unowned = _pc > 0 and not self._is_item_owned(item)
+        _is_paid_redownload = _pc > 0 and self._is_item_owned(item) and not is_done
+        dl_bg = (58, 66, 78) if (is_done or is_busy) else ((99, 91, 255) if _is_paid_unowned else ((34, 152, 112) if _is_paid_redownload else (38, 122, 238)))
+        dl_lbl = "Downloading..." if is_busy else (f"Buy (${_pc / 100.0:.2f})" if _is_paid_unowned else ("Downloaded" if is_done else ("Re-download" if _is_paid_redownload else "Download")))
         pygame.draw.rect(surf, dl_bg, dl_r, border_radius=10)
         pygame.draw.rect(surf, (255, 225, 100) if dl_foc else (138, 198, 255), dl_r, 3 if dl_foc else 1, border_radius=10)
         self._blit_text_centered(surf, bf.render(dl_lbl, True, (255, 255, 255)), dl_r.center)
@@ -5322,14 +5571,44 @@ class StationXApp:
         pygame.draw.rect(surf, (255, 225, 100) if can_foc else (246, 138, 146), can_r, 3 if can_foc else 1, border_radius=10)
         self._blit_text_centered(surf, bf.render("Cancel", True, (255, 255, 255)), can_r.center)
 
+    def _ensure_owned_web_game_installed(self, item: dict[str, Any]) -> None:
+        if not item or not item.get("is_web") or not item.get("url"):
+            return
+        gid = str(item.get("id", ""))
+        if not gid:
+            return
+        installed = load_json(INSTALLED_GAMES_FILE, [])
+        existing = next((g for g in installed if str(g.get("id", "")) == gid), None)
+        entry_data = {
+            "id": gid,
+            "title": str(item.get("title", "Game")),
+            "thumb": str(item.get("thumb", "")),
+            "url": str(item.get("url", "")),
+            "exe_path": "",
+            "is_web": True,
+            "source": str(item.get("source", "mock_paid")),
+            "supports_save_sync": bool(item.get("supports_save_sync", True)),
+            "supports_friends_bridge": bool(item.get("supports_friends_bridge", False)),
+        }
+        if existing is None:
+            installed.append(entry_data)
+        else:
+            existing.update(entry_data)
+        save_json(INSTALLED_GAMES_FILE, installed)
+        self.installed_games = installed
+
     def _install_or_download_game(self, item: dict[str, Any], bypass_view: bool = False) -> None:
+        if not bypass_view:
+            self._open_game_view(item)
+            return
         if int(item.get("price_cents", 0) or 0) > 0 and not self._is_item_owned(item):
             self._open_mock_checkout(item)
             return
-        if int(item.get("price_cents", 0) or 0) <= 0 and not bypass_view:
-            self._open_game_view(item)
-            return
         if item.get("source") == "mock_paid" and self._is_item_owned(item):
+            if item.get("is_web") and item.get("url"):
+                self._ensure_owned_web_game_installed(item)
+                self.set_status(f"Added {item['title']} to HOME! (Press X to reset test ownership)", 3.0)
+                return
             self.set_status(f"{item['title']} is OWNED! Press X to reset test ownership.", 3.0)
             return
         if self.shop_downloading:
@@ -5373,7 +5652,7 @@ class StationXApp:
                         item, api_key, lambda msg: self.set_status(msg, 6.0)
                     )
                 except Exception:
-                    if item.get("source") == "itch_single" and item.get("url"):
+                    if item.get("source") in ("itch_single", "mock_paid") and item.get("url"):
                         exe_path, is_web = "", True
                     else:
                         raise
@@ -5456,12 +5735,34 @@ class StationXApp:
             return
         if getattr(self, "shop_checkout_open", False):
             _box, _card_rects, online_r, can_r = self._checkout_rects()
-            if online_r.collidepoint(mouse_pos):
+            qr_r = getattr(self, "_last_qr_card_rect", None)
+            if getattr(self, "shop_qr_zoomed", False):
+                for ev in events:
+                    if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1) or (
+                        ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE)
+                    ):
+                        self.shop_qr_zoomed = False
+                        self.play_sfx("prev")
+                        return
+                acts = self.ctrl_actions
+                if "back" in acts or "confirm" in acts:
+                    self.shop_qr_zoomed = False
+                    self.play_sfx("prev")
+                return
+            if qr_r is not None and qr_r.collidepoint(mouse_pos):
+                self.shop_checkout_focus = "qr"
+            elif online_r.collidepoint(mouse_pos):
                 self.shop_checkout_focus = "pay"
             elif can_r.collidepoint(mouse_pos):
                 self.shop_checkout_focus = "cancel"
+            _foc_order = ["pay", "cancel", "qr"]
             for ev in events:
                 if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if qr_r is not None and qr_r.collidepoint(mouse_pos):
+                        self.shop_checkout_focus = "qr"
+                        self.shop_qr_zoomed = True
+                        self.play_sfx("next")
+                        return
                     if online_r.collidepoint(mouse_pos):
                         self.shop_checkout_focus = "pay"
                         self._start_stripe_checkout()
@@ -5477,11 +5778,19 @@ class StationXApp:
                         self.shop_checkout_focus = "pay"
                         self._start_stripe_checkout()
                         return
-                    elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN, pygame.K_TAB):
-                        self.shop_checkout_focus = "cancel" if self.shop_checkout_focus == "pay" else "pay"
+                    elif ev.key in (pygame.K_LEFT, pygame.K_UP):
+                        cur_i = _foc_order.index(self.shop_checkout_focus) if self.shop_checkout_focus in _foc_order else 0
+                        self.shop_checkout_focus = _foc_order[(cur_i - 1) % len(_foc_order)]
+                        self.play_sfx("select")
+                    elif ev.key in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_TAB):
+                        cur_i = _foc_order.index(self.shop_checkout_focus) if self.shop_checkout_focus in _foc_order else 0
+                        self.shop_checkout_focus = _foc_order[(cur_i + 1) % len(_foc_order)]
                         self.play_sfx("select")
                     elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        if self.shop_checkout_focus == "cancel":
+                        if self.shop_checkout_focus == "qr":
+                            self.shop_qr_zoomed = True
+                            self.play_sfx("next")
+                        elif self.shop_checkout_focus == "cancel":
                             self._close_mock_checkout()
                         else:
                             self._start_stripe_checkout()
@@ -5494,11 +5803,19 @@ class StationXApp:
             if "back" in acts:
                 self._close_mock_checkout()
                 return
-            if any(a in acts for a in ("dpad_left", "dpad_right", "dpad_up", "dpad_down")):
-                self.shop_checkout_focus = "cancel" if self.shop_checkout_focus == "pay" else "pay"
+            if any(a in acts for a in ("dpad_left", "dpad_up")):
+                cur_i = _foc_order.index(self.shop_checkout_focus) if self.shop_checkout_focus in _foc_order else 0
+                self.shop_checkout_focus = _foc_order[(cur_i - 1) % len(_foc_order)]
+                self.play_sfx("select")
+            elif any(a in acts for a in ("dpad_right", "dpad_down")):
+                cur_i = _foc_order.index(self.shop_checkout_focus) if self.shop_checkout_focus in _foc_order else 0
+                self.shop_checkout_focus = _foc_order[(cur_i + 1) % len(_foc_order)]
                 self.play_sfx("select")
             elif "confirm" in acts:
-                if self.shop_checkout_focus == "cancel":
+                if self.shop_checkout_focus == "qr":
+                    self.shop_qr_zoomed = True
+                    self.play_sfx("next")
+                elif self.shop_checkout_focus == "cancel":
                     self._close_mock_checkout()
                 else:
                     self._start_stripe_checkout()
@@ -6355,9 +6672,13 @@ class StationXApp:
                 raw = self.ctrl.capture_raw_event(ev)
                 if raw is not None:
                     act_key, act_label = CONTROLLER_ACTIONS[self.ctrl_sel_idx]
-                    self.ctrl.set_binding(act_key, raw)
+                    swapped_key = self.ctrl.set_binding(act_key, raw)
                     self.ctrl_listening = False
-                    self.set_status(f"Assigned {act_label} -> {format_binding_label(raw)}", 2.5)
+                    if swapped_key:
+                        swapped_label = dict(CONTROLLER_ACTIONS).get(swapped_key, swapped_key)
+                        self.set_status(f"Swapped {act_label} <-> {swapped_label} ({format_binding_label(raw)})", 3.0)
+                    else:
+                        self.set_status(f"Assigned {act_label} -> {format_binding_label(raw)}", 2.5)
                     return
             return
 
@@ -6454,29 +6775,238 @@ class StationXApp:
     # -----------------------------------------------------------------------
     # SETTINGS Scene (System Settings)
     # -----------------------------------------------------------------------
+    def _apply_resolution(self, res_mode: str) -> None:
+        global OUTPUT_W, OUTPUT_H
+        mode = "720p" if str(res_mode) == "720p" else "1080p"
+        OUTPUT_W, OUTPUT_H = (1280, 720) if mode == "720p" else (1920, 1080)
+        self.sys_settings["resolution"] = mode
+        save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
+        try:
+            self.window = pygame.display.set_mode((OUTPUT_W, OUTPUT_H), pygame.FULLSCREEN)
+        except Exception:
+            pass
+        self.set_status(f"Resolution: {mode} ({OUTPUT_W}x{OUTPUT_H})", 2.0)
+
+    def _auto_sleep_label(self) -> str:
+        m = int(self.sys_settings.get("auto_sleep_min", 0) or 0)
+        if m == 1:
+            return "1 Minute"
+        if m == 5:
+            return "5 Minutes"
+        if m == 15:
+            return "15 Minutes"
+        if m == 30:
+            return "30 Minutes"
+        return "Off"
+
+    def _cycle_auto_sleep(self) -> None:
+        order = [0, 1, 5, 15, 30]
+        cur = int(self.sys_settings.get("auto_sleep_min", 0) or 0)
+        nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else 15
+        self.sys_settings["auto_sleep_min"] = nxt
+        self._inactivity_sec = 0.0
+        save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
+        self.set_status(f"Auto-Sleep Timer: {self._auto_sleep_label()}", 2.0)
+
+    def _is_user_input_event(self, ev: pygame.event.Event) -> bool:
+        if ev.type in (
+            pygame.KEYDOWN,
+            pygame.KEYUP,
+            pygame.MOUSEBUTTONDOWN,
+            pygame.MOUSEBUTTONUP,
+            pygame.MOUSEWHEEL,
+            pygame.JOYBUTTONDOWN,
+            pygame.JOYHATMOTION,
+        ):
+            return True
+        if ev.type == pygame.MOUSEMOTION:
+            rx, ry = getattr(ev, "rel", (0, 0))
+            return abs(rx) > 0 or abs(ry) > 0
+        if ev.type == pygame.JOYAXISMOTION:
+            return abs(getattr(ev, "value", 0.0)) > 0.35
+        return False
+
+    def _draw_sleep_screen(self, surf: pygame.Surface) -> None:
+        import math as _math
+        w, h = surf.get_size()
+        surf.fill((2, 3, 6))
+        t = pygame.time.get_ticks() * 0.001
+        cx = int(w * 0.5 + _math.sin(t * 0.17) * (w * 0.08))
+        cy = int(h * 0.5 + _math.cos(t * 0.13) * (h * 0.06))
+        t_font = self.assets.font("FOT-KokinEdo Std EB.otf", 34 if w >= 1000 else 22)
+        s_font = self.assets.font("Roboto-Regular.ttf", 18 if w >= 1000 else 13)
+        now_s = time.strftime("%I:%M %p").lstrip("0")
+        c_surf = t_font.render(now_s, True, (118, 134, 162))
+        lbl = s_font.render("Sleep Mode  |  Press any button or move mouse to wake", True, (76, 88, 112))
+        self._blit_text_centered(surf, c_surf, (cx, cy - (18 if w >= 1000 else 12)))
+        self._blit_text_centered(surf, lbl, (cx, cy + (22 if w >= 1000 else 16)))
+
+
+    # -----------------------------------------------------------------------
+    # DATA MANAGEMENT Scene
+    # -----------------------------------------------------------------------
+    def enter_data_mgmt(self) -> None:
+        self.play_sfx("next")
+        self.scene = "DATA"
+        self.btn_data_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
+        self.data_focus_idx = 0
+        self.data_close_focused = False
+        self.data_scroll = 0
+
+    def _delete_installed_game(self, gid: str) -> None:
+        installed = load_json(INSTALLED_GAMES_FILE, [])
+        target = next((g for g in installed if str(g.get("id", "")) == str(gid)), None)
+        title = str(target.get("title", gid)) if target else str(gid)
+        new_list = [g for g in installed if str(g.get("id", "")) != str(gid)]
+        save_json(INSTALLED_GAMES_FILE, new_list)
+        self.installed_games = new_list
+        if target and target.get("exe_path"):
+            try:
+                _p = Path(str(target["exe_path"])).parent
+                if _p.exists() and GAMES_DIR in _p.parents:
+                    shutil.rmtree(_p, ignore_errors=True)
+            except Exception:
+                pass
+        self.data_focus_idx = max(0, min(self.data_focus_idx, max(0, len(new_list) - 1)))
+        self.play_sfx("cancel")
+        self.set_status(f"Removed {title} (still owned - re-download anytime in Shop)", 3.5) if str(gid) in self.owned_game_ids else self.set_status(f"Removed {title} from Home", 2.5)
+
+    def update_data_mgmt(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
+        self.btn_data_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.data_close_focused))
+        games = list(getattr(self, "installed_games", []) or [])
+        n = len(games)
+        for ev in events:
+            if self.btn_data_close.handle_event(ev, mouse_pos):
+                self.enter_settings()
+                return
+            if ev.type == pygame.KEYDOWN:
+                if ev.key == pygame.K_ESCAPE:
+                    self.enter_settings()
+                    return
+                elif ev.key == pygame.K_UP:
+                    if n == 0 or (not self.data_close_focused and self.data_focus_idx == 0):
+                        self.data_close_focused = True
+                    elif not self.data_close_focused:
+                        self.data_focus_idx = max(0, self.data_focus_idx - 1)
+                elif ev.key == pygame.K_DOWN:
+                    if self.data_close_focused and n > 0:
+                        self.data_close_focused = False
+                        self.data_focus_idx = 0
+                    elif n > 0:
+                        self.data_focus_idx = min(n - 1, self.data_focus_idx + 1)
+                elif ev.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_DELETE):
+                    if self.data_close_focused or n == 0:
+                        self.enter_settings()
+                        return
+                    self._delete_installed_game(str(games[self.data_focus_idx].get("id", "")))
+                    return
+            elif ev.type == pygame.MOUSEWHEEL and n > 6:
+                self.data_scroll = max(0, min(max(0, n - 6), self.data_scroll - ev.y))
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                vis = games[self.data_scroll:self.data_scroll + 6]
+                for i, g in enumerate(vis):
+                    row_r = pygame.Rect(200, 156 + i * 74, 880, 62)
+                    del_r = pygame.Rect(row_r.right - 146, row_r.y + 11, 126, 40)
+                    if del_r.collidepoint(mouse_pos):
+                        self._delete_installed_game(str(g.get("id", "")))
+                        return
+                    if row_r.collidepoint(mouse_pos):
+                        self.data_close_focused = False
+                        self.data_focus_idx = self.data_scroll + i
+
+        acts = self.ctrl_actions
+        if "back" in acts:
+            self.enter_settings()
+            return
+        if self.data_close_focused:
+            if "dpad_down" in acts and n > 0:
+                self.data_close_focused = False
+                self.data_focus_idx = 0
+            elif "confirm" in acts:
+                self.enter_settings()
+        else:
+            if "dpad_up" in acts:
+                if n == 0 or self.data_focus_idx == 0:
+                    self.data_close_focused = True
+                else:
+                    self.data_focus_idx -= 1
+            elif "dpad_down" in acts and n > 0:
+                self.data_focus_idx = min(n - 1, self.data_focus_idx + 1)
+            elif "confirm" in acts and n > 0:
+                self._delete_installed_game(str(games[self.data_focus_idx].get("id", "")))
+        if n > 6:
+            if self.data_focus_idx < self.data_scroll:
+                self.data_scroll = self.data_focus_idx
+            elif self.data_focus_idx >= self.data_scroll + 6:
+                self.data_scroll = self.data_focus_idx - 5
+        else:
+            self.data_scroll = 0
+
+    def draw_data_mgmt(self, surf: pygame.Surface) -> None:
+        bg_col, card_col, sel_col, brd_col = self._theme_colors()
+        self._draw_theme_bg(surf)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
+        b_font = self.assets.font("Roboto-Regular.ttf", 20)
+        s_font = self.assets.font("Roboto-Regular.ttf", 16)
+        self._blit_text_centered(surf, h_font.render("Data Management", True, (255, 255, 255)), (NATIVE_W // 2, 66))
+        self._blit_text_centered(surf, s_font.render("Manage installed games on Home (select Delete to remove)", True, (190, 208, 234)), (NATIVE_W // 2, 108))
+
+        games = list(getattr(self, "installed_games", []) or [])
+        if not games:
+            empty_r = pygame.Rect(280, 240, 720, 140)
+            self._draw_themed_card(surf, empty_r, card_col, brd_col, 1, 14, is_foc=False)
+            self._blit_text_centered(surf, b_font.render("No games installed yet", True, (220, 232, 248)), (empty_r.centerx, empty_r.centery - 14))
+            self._blit_text_centered(surf, s_font.render("Download games from the Shop to manage them here.", True, (165, 184, 214)), (empty_r.centerx, empty_r.centery + 20))
+        else:
+            vis = games[self.data_scroll:self.data_scroll + 6]
+            for i, g in enumerate(vis):
+                gi = self.data_scroll + i
+                row_r = pygame.Rect(200, 156 + i * 74, 880, 62)
+                is_sel = (not self.data_close_focused) and (self.data_focus_idx == gi)
+                self._draw_themed_card(surf, row_r, sel_col if is_sel else card_col, brd_col, 3 if is_sel else 1, 12, is_foc=is_sel)
+                title = str(g.get("title", "Game"))[:36]
+                kind = "Web Game" if g.get("is_web") else "Local App"
+                surf.blit(b_font.render(title, True, (250, 252, 255)), (row_r.x + 24, row_r.y + 10))
+                surf.blit(s_font.render(kind, True, (170, 198, 232)), (row_r.x + 24, row_r.y + 36))
+                del_r = pygame.Rect(row_r.right - 146, row_r.y + 11, 126, 40)
+                pygame.draw.rect(surf, (186, 46, 56), del_r, border_radius=8)
+                pygame.draw.rect(surf, (255, 225, 100) if is_sel else (246, 138, 146), del_r, 2 if is_sel else 1, border_radius=8)
+                self._blit_text_centered(surf, s_font.render("Delete", True, (255, 255, 255)), del_r.center)
+
+        self.btn_data_close.draw(surf)
+        if self.ctrl.active_device() and self.data_close_focused:
+            pygame.draw.rect(surf, (255, 225, 100), self.btn_data_close.rect.inflate(8, 8), 3, border_radius=12)
+
     def enter_settings(self) -> None:
         prev_s = getattr(self, "scene", "")
-        self.play_sfx("prev" if prev_s in ("DATA", "THEME", "CONTROLLER", "UPDATES") else "next")
+        self.play_sfx("prev" if prev_s in ("DATA", "THEME", "CONTROLLER", "UPDATES", "BLUETOOTH") else "next")
         self.scene = "SETTINGS"
         self.btn_set_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        self.set_focus_idx = 0  # 0..5 rows
+        self.set_focus_idx = 0  # 0..7 rows
         self.set_close_focused = False
 
     def _activate_setting_row(self, idx: int) -> None:
         if idx == 0:
             self.enter_theme()
         elif idx == 1:
+            cur_res = str(self.sys_settings.get("resolution", "1080p"))
+            self._apply_resolution("720p" if cur_res == "1080p" else "1080p")
+        elif idx == 2:
             cur = not bool(self.sys_settings.get("fast_anim", False))
             self.sys_settings["fast_anim"] = cur
             save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
             self.set_status(f"Menu Animations: {'Fast' if cur else 'Smooth'}", 2.0)
-        elif idx == 2:
-            self.enter_data_mgmt()
         elif idx == 3:
-            self.enter_controller()
+            self._cycle_auto_sleep()
         elif idx == 4:
-            self.enter_account()
+            self.enter_bluetooth()
         elif idx == 5:
+            self.enter_data_mgmt()
+        elif idx == 6:
+            self.enter_controller()
+        elif idx == 7:
+            self.enter_account()
+        elif idx == 8:
             self.enter_updates()
 
     def update_settings(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
@@ -6499,7 +7029,10 @@ class StationXApp:
                         self.set_close_focused = False
                         self.set_focus_idx = 0
                     else:
-                        self.set_focus_idx = min(5, self.set_focus_idx + 1)
+                        self.set_focus_idx = min(8, self.set_focus_idx + 1)
+                elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT) and not self.set_close_focused and self.set_focus_idx in (1, 2, 3):
+                    self._activate_setting_row(self.set_focus_idx)
+                    return
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.set_close_focused:
                         self.enter_home()
@@ -6507,8 +7040,8 @@ class StationXApp:
                     self._activate_setting_row(self.set_focus_idx)
                     return
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                for i in range(6):
-                    row_r = pygame.Rect(240, 152 + i * 76, 800, 64)
+                for i in range(9):
+                    row_r = pygame.Rect(240, 138 + i * 56, 800, 47)
                     if row_r.collidepoint(mouse_pos):
                         self.set_close_focused = False
                         self.set_focus_idx = i
@@ -6536,8 +7069,8 @@ class StationXApp:
                 else:
                     self.set_focus_idx -= 1
             elif "dpad_down" in acts:
-                self.set_focus_idx = min(5, self.set_focus_idx + 1)
-            elif ("dpad_left" in acts or "dpad_right" in acts) and self.set_focus_idx == 1:
+                self.set_focus_idx = min(8, self.set_focus_idx + 1)
+            elif ("dpad_left" in acts or "dpad_right" in acts) and self.set_focus_idx in (1, 2, 3):
                 self._activate_setting_row(self.set_focus_idx)
                 return
             elif "confirm" in acts:
@@ -6551,26 +7084,31 @@ class StationXApp:
         b_font = self.assets.font("Roboto-Regular.ttf", 20)
         s_font = self.assets.font("Roboto-Regular.ttf", 16)
 
-        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (96, 96)), (NATIVE_W // 2 - 48, 14))
+        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (84, 84)), (NATIVE_W // 2 - 42, 10))
         t_surf = h_font.render("System Settings", True, (255, 255, 255))
-        self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 130))
+        self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 118))
 
+        cur_res = str(self.sys_settings.get("resolution", "1080p"))
+        res_label = "1080p (1920x1080)" if cur_res != "720p" else "720p (1280x720)"
         rows = [
-            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical', 'lime_pulse': 'Lime Pulse', 'bubblegum': 'Bubblegum', 'sunbeam': 'Sunbeam', 'lavender': 'Lavender', 'peach_sorbet': 'Peach Sorbet', 'sky_pop': 'Sky Pop' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("System Theme", f"{ { 'classic': 'Classic', 'dark': 'Darker', 'bright': 'Brighter', 'sleek': 'Sleek', 'stylish': 'Stylish', 'emptiness': 'Emptiness', 'obsidian': 'Obsidian Gold', 'nordic': 'Nordic Frost', 'crimson': 'Crimson', 'pure_gold': 'Pure Gold', 'fire': 'Fire', 'mechanical': 'Mechanical', 'lime_pulse': 'Lime Pulse', 'bubblegum': 'Bubblegum', 'sunbeam': 'Sunbeam', 'lavender': 'Lavender', 'peach_sorbet': 'Peach Sorbet', 'sky_pop': 'Sky Pop', 'forteresso': 'Forteresso de Beh', 'ungaland': 'Ungaland' }.get(self.sys_settings.get('theme', 'classic'), 'Classic') } ->"),
+            ("Resolution", res_label),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
+            ("Auto-Sleep Timer", self._auto_sleep_label()),
+            ("Bluetooth", "Manage ->"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
             ("Account Settings", "Manage ->"),
             ("System Updates", f"v{APP_VERSION} ->"),
         ]
         for i, (label, val) in enumerate(rows):
-            ry = 152 + i * 76
-            r_base = pygame.Rect(240, ry, 800, 64)
+            ry = 138 + i * 56
+            r_base = pygame.Rect(240, ry, 800, 47)
             is_sel = (not self.set_close_focused) and (self.set_focus_idx == i)
             r = self._anim_rect(f"set_row_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
             self._draw_themed_card(surf, r, sel_col if is_sel else card_col, brd_col, 3 if is_sel else 1, 12, is_foc=is_sel)
             l_surf = b_font.render(label, True, (245, 248, 255))
-            v_col = (150, 225, 255) if i == 1 else ((130, 245, 175) if i == 5 else (220, 232, 255))
+            v_col = (150, 225, 255) if i in (1, 2, 3) else ((130, 245, 175) if i == 8 else (220, 232, 255))
             v_surf = b_font.render(val, True, v_col)
             surf.blit(l_surf, l_surf.get_rect(midleft=(r.x + 36, r.centery)))
             surf.blit(v_surf, v_surf.get_rect(midright=(r.right - 36, r.centery)))
@@ -6578,1155 +7116,559 @@ class StationXApp:
         _cd = self.ctrl.active_device()
         ctrl_name = _cd.get_name() if _cd is not None else "None detected"
         foot = s_font.render(f"StationX v{APP_VERSION}   |   Controller: {ctrl_name}", True, (155, 175, 205))
-        self._blit_text_centered(surf, foot, (NATIVE_W // 2, 642))
+        self._blit_text_centered(surf, foot, (NATIVE_W // 2, 672))
 
         self.btn_set_close.draw(surf)
         if self.ctrl.active_device() and self.set_close_focused:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_set_close.rect.inflate(8, 8), 3, border_radius=12)
 
 
-    # -----------------------------------------------------------------------
-    # DATA MANAGEMENT Scene (Storage Overview, Clear Saves/Games, Factory Reset)
-    # -----------------------------------------------------------------------
-    def enter_data_mgmt(self) -> None:
-        self.play_sfx("next")
-        self.scene = "DATA"
-        self.btn_data_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        self.data_focus_idx = 0  # 0=Clear Saves, 1=Clear Games, 2=Factory Reset
-        self.data_close_focused = False
-        self.data_confirm_idx = -1
 
-    def _data_stats(self) -> tuple[int, str, int]:
-        games = load_json(INSTALLED_GAMES_FILE, [])
-        g_cnt = len(games) if isinstance(games, list) else 0
-        total_bytes = 0
-        save_cnt = 0
-        if GAMES_DIR.exists():
-            for fp in GAMES_DIR.rglob("*"):
-                if fp.is_file():
+
+    # -----------------------------------------------------------------------
+    # BLUETOOTH Menu (Built-in cross-platform Bluetooth scanner & launcher)
+    # -----------------------------------------------------------------------
+    def _bt_open_os_settings(self) -> None:
+        try:
+            if sys.platform == "win32":
+                os.startfile("ms-settings:bluetooth")
+                self.set_status("Opened Windows Bluetooth Settings", 2.5)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.BluetoothSettings"])
+                self.set_status("Opened macOS Bluetooth Settings", 2.5)
+            else:
+                for cmd in (["blueman-manager"], ["gnome-control-center", "bluetooth"]):
                     try:
-                        total_bytes += fp.stat().st_size
-                    except OSError:
+                        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self.set_status("Opened Bluetooth Manager", 2.5)
+                        return
+                    except Exception:
                         pass
-                    if fp.name.startswith("save_") and fp.suffix == ".json":
-                        save_cnt += 1
-            for dp in GAMES_DIR.rglob(".web_storage_save_*"):
-                if dp.is_dir():
-                    save_cnt += 1
-        size_mb = total_bytes / (1024.0 * 1024.0)
-        return g_cnt, f"{size_mb:.1f} MB", save_cnt
+                self.set_status("Use bluetoothctl or Scan below on Linux", 2.5)
+        except Exception:
+            self.set_status("Could not open OS Bluetooth settings", 2.5)
 
-    def _clear_all_saves(self) -> None:
-        save_json(SAVES_FILE, {})
-        if GAMES_DIR.exists():
-            for sf in GAMES_DIR.rglob("save_*_file_*.json"):
-                try:
-                    sf.unlink()
-                except OSError:
-                    pass
-            for sd in GAMES_DIR.rglob(".web_storage_save_*"):
-                if sd.is_dir():
-                    shutil.rmtree(sd, ignore_errors=True)
-        self.save_slots_data = {}
-        self.data_confirm_idx = -1
-        self.set_status("All save data cleared.", 2.5)
+    def _bt_scan_worker(self) -> None:
+        devices: list[dict[str, str]] = []
+        note = ""
+        try:
+            if sys.platform == "win32":
+                kw: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 10}
+                kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                ps_cmd = (
+                    "Get-PnpDevice -Class Bluetooth | "
+                    "Select-Object FriendlyName,Status,InstanceId | "
+                    "ConvertTo-Json -Compress"
+                )
+                res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], **kw)
+                raw = (res.stdout or "").strip()
+                if raw:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        parsed = [parsed]
+                    seen: set[str] = set()
+                    skip_terms = ("enumerator", "rfcomm", "avrcp transport", "protocol", "generic adapter", "radio")
+                    for item in parsed:
+                        name = str(item.get("FriendlyName") or "").strip()
+                        if not name or name.lower() in seen:
+                            continue
+                        if any(st in name.lower() for st in skip_terms):
+                            continue
+                        seen.add(name.lower())
+                        st_raw = str(item.get("Status") or "Unknown")
+                        status = "Connected" if st_raw.upper() == "OK" else ("Paired" if st_raw.upper() in ("UNKNOWN", "DEGRADED") else st_raw)
+                        devices.append({"name": name, "addr": str(item.get("InstanceId") or ""), "status": status})
+                note = "Click OS Pairing to pair new Bluetooth controllers or audio."
+            elif sys.platform == "darwin":
+                res = subprocess.run(["system_profiler", "SPBluetoothDataType", "-json"], capture_output=True, text=True, timeout=10)
+                data = json.loads(res.stdout or "{}")
+                for block in data.get("SPBluetoothDataType", []):
+                    for sec_key, st_label in (("device_connected", "Connected"), ("device_not_connected", "Paired")):
+                        for entry in block.get(sec_key, []) or []:
+                            if isinstance(entry, dict):
+                                for dname, meta in entry.items():
+                                    addr = str(meta.get("device_address", "")) if isinstance(meta, dict) else ""
+                                    devices.append({"name": str(dname), "addr": addr, "status": st_label})
+                note = "Click OS Pairing to add new Bluetooth devices."
+            else:
+                res = subprocess.run(["bluetoothctl", "devices"], capture_output=True, text=True, timeout=6)
+                for line in (res.stdout or "").splitlines():
+                    parts = line.strip().split(None, 2)
+                    if len(parts) >= 3 and parts[0] == "Device":
+                        mac, name = parts[1], parts[2]
+                        info = subprocess.run(["bluetoothctl", "info", mac], capture_output=True, text=True, timeout=4)
+                        connected = "Connected: yes" in (info.stdout or "")
+                        devices.append({"name": name, "addr": mac, "status": "Connected" if connected else "Paired"})
+                note = "Press Enter / A on a device to connect or disconnect."
+        except Exception as e:
+            note = f"Bluetooth scan unavailable ({type(e).__name__}). Try OS Pairing."
+        devices.sort(key=lambda d: (0 if d.get("status") == "Connected" else 1, d.get("name", "").lower()))
+        self._bt_devices = devices
+        self._bt_note = note
+        self._bt_scanning = False
+        self.ctrl.refresh_devices(announce=False)
 
-    def _clear_all_games(self) -> None:
-        if GAMES_DIR.exists():
-            shutil.rmtree(GAMES_DIR, ignore_errors=True)
-        GAMES_DIR.mkdir(parents=True, exist_ok=True)
-        save_json(INSTALLED_GAMES_FILE, [])
-        self.installed_games = []
-        self.home_selected_idx = 0
-        self.store_struct["GameID"] = "NOGAME"
-        save_json(STORE_STRUCT_FILE, self.store_struct)
-        self.data_confirm_idx = -1
-        self.set_status("All installed games removed.", 2.5)
-
-    def _factory_reset(self) -> None:
-        self._send_heartbeat("offline")
-        for fpath in (
-            ACCOUNT_FILE,
-            ACCOUNTS_DB_FILE,
-            FRIENDS_FILE,
-            SAVES_FILE,
-            INSTALLED_GAMES_FILE,
-            STORE_STRUCT_FILE,
-            CONTROLLER_CONFIG_FILE,
-            SYSTEM_SETTINGS_FILE,
-            STOREFRONT_FILE,
-            PENDING_FILE,
-        ):
-            try:
-                if fpath.exists():
-                    fpath.unlink()
-            except OSError:
-                pass
-        for dpath in (GAMES_DIR, SHOP_IMG_DIR):
-            if dpath.exists():
-                shutil.rmtree(dpath, ignore_errors=True)
-        pygame.quit()
-        sys.exit(0)
-
-    def _activate_data_btn(self, idx: int) -> None:
-        if self.data_confirm_idx != idx:
-            self.data_confirm_idx = idx
-            prompts = (
-                "Click/press again to clear all save files.",
-                "Click/press again to delete all installed games.",
-                "Click/press again to FACTORY RESET and close StationX.",
-            )
-            self.set_status(prompts[idx], 3.0)
+    def _bt_start_scan(self) -> None:
+        if getattr(self, "_bt_scanning", False):
             return
-        if idx == 0:
-            self._clear_all_saves()
-        elif idx == 1:
-            self._clear_all_games()
-        elif idx == 2:
-            self._factory_reset()
+        self._bt_scanning = True
+        self._bt_note = "Scanning Bluetooth devices..."
+        threading.Thread(target=self._bt_scan_worker, daemon=True).start()
 
-    def update_data_mgmt(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
-        self.btn_data_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.data_close_focused))
+    def _bt_activate_device(self, idx: int) -> None:
+        devs = getattr(self, "_bt_devices", [])
+        if idx < 0 or idx >= len(devs):
+            return
+        dev = devs[idx]
+        if sys.platform.startswith("linux") and dev.get("addr"):
+            action = "disconnect" if dev.get("status") == "Connected" else "connect"
+            self.set_status(f"{action.title()}ing {dev['name']}...", 2.5)
+            def _do() -> None:
+                try:
+                    subprocess.run(["bluetoothctl", action, dev["addr"]], capture_output=True, text=True, timeout=12)
+                except Exception:
+                    pass
+                self._bt_scan_worker()
+            threading.Thread(target=_do, daemon=True).start()
+        else:
+            self._bt_open_os_settings()
+
+    def enter_bluetooth(self) -> None:
+        self.play_sfx("next")
+        self.scene = "BLUETOOTH"
+        self.btn_bt_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
+        self._bt_devices = getattr(self, "_bt_devices", [])
+        self._bt_note = ""
+        self._bt_scanning = False
+        self.bt_focus_idx = 0
+        self.bt_close_focused = False
+        self.bt_scroll = 0
+        self._bt_start_scan()
+
+    def update_bluetooth(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
+        self.btn_bt_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.bt_close_focused))
+        devs = getattr(self, "_bt_devices", [])
+        n = len(devs)
+        btn_scan = pygame.Rect(340, 126, 280, 48)
+        btn_os = pygame.Rect(660, 126, 280, 48)
         for ev in events:
-            if self.btn_data_close.handle_event(ev, mouse_pos):
+            if self.btn_bt_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
                 return
-            if ev.type == pygame.KEYDOWN:
+            if ev.type == pygame.MOUSEWHEEL and n > 6:
+                self.bt_scroll = max(0, min(max(0, n - 6), self.bt_scroll - ev.y))
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if btn_scan.collidepoint(mouse_pos):
+                    self.play_sfx("press")
+                    self._bt_start_scan()
+                    return
+                if btn_os.collidepoint(mouse_pos):
+                    self.play_sfx("press")
+                    self._bt_open_os_settings()
+                    return
+                for i in range(min(6, n - self.bt_scroll)):
+                    r = pygame.Rect(160, 198 + i * 74, 960, 60)
+                    if r.collidepoint(mouse_pos):
+                        self.bt_close_focused = False
+                        self.bt_focus_idx = self.bt_scroll + i
+                        self._bt_activate_device(self.bt_focus_idx)
+                        return
+            elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     self.enter_settings()
                     return
+                elif ev.key == pygame.K_r:
+                    self._bt_start_scan()
+                    return
+                elif ev.key == pygame.K_o:
+                    self._bt_open_os_settings()
+                    return
                 elif ev.key == pygame.K_UP:
-                    self.data_confirm_idx = -1
-                    if not self.data_close_focused and self.data_focus_idx == 0:
-                        self.data_close_focused = True
-                    elif not self.data_close_focused:
-                        self.data_focus_idx = max(0, self.data_focus_idx - 1)
+                    if n == 0 or (not self.bt_close_focused and self.bt_focus_idx == 0):
+                        self.bt_close_focused = True
+                    elif not self.bt_close_focused:
+                        self.bt_focus_idx = max(0, self.bt_focus_idx - 1)
+                        if self.bt_focus_idx < self.bt_scroll:
+                            self.bt_scroll = self.bt_focus_idx
                 elif ev.key == pygame.K_DOWN:
-                    self.data_confirm_idx = -1
-                    if self.data_close_focused:
-                        self.data_close_focused = False
-                        self.data_focus_idx = 0
-                    else:
-                        self.data_focus_idx = min(2, self.data_focus_idx + 1)
+                    if self.bt_close_focused and n > 0:
+                        self.bt_close_focused = False
+                        self.bt_focus_idx = 0
+                    elif n > 0:
+                        self.bt_focus_idx = min(n - 1, self.bt_focus_idx + 1)
+                        if self.bt_focus_idx >= self.bt_scroll + 6:
+                            self.bt_scroll = self.bt_focus_idx - 5
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    if self.data_close_focused:
+                    if self.bt_close_focused:
                         self.enter_settings()
                         return
-                    self._activate_data_btn(self.data_focus_idx)
+                    if n > 0:
+                        self._bt_activate_device(self.bt_focus_idx)
+                    else:
+                        self._bt_open_os_settings()
                     return
-            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                rects = [pygame.Rect(380, 312, 520, 64), pygame.Rect(380, 394, 520, 64), pygame.Rect(380, 488, 520, 72)]
-                for i, rr in enumerate(rects):
-                    if rr.collidepoint(mouse_pos):
-                        self.data_close_focused = False
-                        self.data_focus_idx = i
-                        self._activate_data_btn(i)
-                        return
 
         acts = self.ctrl_actions
         if "back" in acts:
-            self.data_confirm_idx = -1
-            if self.data_close_focused:
-                self.enter_settings()
-            else:
-                self.data_close_focused = True
+            self.enter_settings()
             return
-        if self.data_close_focused:
-            if "dpad_down" in acts:
-                self.data_close_focused = False
-                self.data_focus_idx = 0
+        if "action_y" in acts:
+            self._bt_start_scan()
+            return
+        if self.bt_close_focused:
+            if "dpad_down" in acts and n > 0:
+                self.bt_close_focused = False
+                self.bt_focus_idx = 0
             elif "confirm" in acts:
                 self.enter_settings()
-                return
         else:
             if "dpad_up" in acts:
-                self.data_confirm_idx = -1
-                if self.data_focus_idx == 0:
-                    self.data_close_focused = True
+                if n == 0 or self.bt_focus_idx == 0:
+                    self.bt_close_focused = True
                 else:
-                    self.data_focus_idx -= 1
-            elif "dpad_down" in acts:
-                self.data_confirm_idx = -1
-                self.data_focus_idx = min(2, self.data_focus_idx + 1)
+                    self.bt_focus_idx -= 1
+                    if self.bt_focus_idx < self.bt_scroll:
+                        self.bt_scroll = self.bt_focus_idx
+            elif "dpad_down" in acts and n > 0:
+                self.bt_focus_idx = min(n - 1, self.bt_focus_idx + 1)
+                if self.bt_focus_idx >= self.bt_scroll + 6:
+                    self.bt_scroll = self.bt_focus_idx - 5
             elif "confirm" in acts:
-                self._activate_data_btn(self.data_focus_idx)
-                return
+                if n > 0:
+                    self._bt_activate_device(self.bt_focus_idx)
+                else:
+                    self._bt_open_os_settings()
 
-    def draw_data_mgmt(self, surf: pygame.Surface) -> None:
+    def draw_bluetooth(self, surf: pygame.Surface) -> None:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
-        surf.fill(bg_col)
-        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
+        self._draw_theme_bg(surf)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 34)
         b_font = self.assets.font("Roboto-Regular.ttf", 20)
         s_font = self.assets.font("Roboto-Regular.ttf", 16)
 
-        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (96, 96)), (NATIVE_W // 2 - 48, 14))
-        self._blit_text_centered(surf, h_font.render("Data Management", True, (255, 255, 255)), (NATIVE_W // 2, 130))
+        self._blit_text_centered(surf, h_font.render("Bluetooth", True, (255, 255, 255)), (NATIVE_W // 2, 54))
+        note = getattr(self, "_bt_note", "") or "Scan for Bluetooth devices or open OS pairing."
+        self._blit_text_centered(surf, s_font.render(note, True, (185, 205, 232)), (NATIVE_W // 2, 96))
 
-        g_cnt, size_str, save_cnt = self._data_stats()
-        acc_str = self.account.get("name") or "Not signed in"
-        sum_r = pygame.Rect(240, 156, 800, 122)
-        pygame.draw.rect(surf, card_col, sum_r, border_radius=12)
-        pygame.draw.rect(surf, brd_col, sum_r, 1, border_radius=12)
-        self._blit_text_centered(surf, b_font.render(f"Installed Games: {g_cnt}   ({size_str})", True, (240, 246, 255)), (NATIVE_W // 2, 196))
-        self._blit_text_centered(surf, s_font.render(f"Save Files: {save_cnt}   |   Account: {acc_str}", True, (185, 210, 245)), (NATIVE_W // 2, 240))
+        btn_scan_b = pygame.Rect(340, 126, 280, 48)
+        btn_os_b = pygame.Rect(660, 126, 280, 48)
+        btn_scan = self._anim_rect("bt_scan", btn_scan_b, btn_scan_b.collidepoint(self._last_mouse_pos))
+        btn_os = self._anim_rect("bt_os", btn_os_b, btn_os_b.collidepoint(self._last_mouse_pos))
+        scan_lbl = "Scanning..." if getattr(self, "_bt_scanning", False) else "Scan Devices (R / Y)"
+        self._draw_themed_card(surf, btn_scan, sel_col if btn_scan_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_scan_b.collidepoint(self._last_mouse_pos))
+        self._blit_text_centered(surf, s_font.render(scan_lbl, True, (240, 248, 255)), btn_scan.center)
+        self._draw_themed_card(surf, btn_os, sel_col if btn_os_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_os_b.collidepoint(self._last_mouse_pos))
+        self._blit_text_centered(surf, s_font.render("OS Pairing (O)", True, (240, 248, 255)), btn_os.center)
 
-        rects = [pygame.Rect(380, 312, 520, 64), pygame.Rect(380, 394, 520, 64), pygame.Rect(380, 488, 520, 72)]
-        labels = [
-            ("Confirm Clear Saves?" if self.data_confirm_idx == 0 else "Clear Save Data", card_col, brd_col),
-            ("Confirm Clear Games?" if self.data_confirm_idx == 1 else "Clear Installed Games", card_col, brd_col),
-            ("Confirm Factory Reset?" if self.data_confirm_idx == 2 else "Factory Reset System", (145, 30, 38) if self.data_confirm_idx == 2 else (96, 26, 34), (240, 95, 105)),
+        devs = getattr(self, "_bt_devices", [])
+        if not devs:
+            empty_r = pygame.Rect(220, 260, 840, 120)
+            self._draw_themed_card(surf, empty_r, card_col, brd_col, 1, 14, is_foc=False)
+            msg = "Scanning for Bluetooth devices..." if getattr(self, "_bt_scanning", False) else "No paired Bluetooth devices found yet."
+            self._blit_text_centered(surf, b_font.render(msg, True, (220, 232, 252)), (NATIVE_W // 2, empty_r.centery - 18))
+            self._blit_text_centered(surf, s_font.render("Use OS Pairing to pair a controller, then press Scan Devices.", True, (165, 185, 215)), (NATIVE_W // 2, empty_r.centery + 22))
+        else:
+            vis = devs[self.bt_scroll:self.bt_scroll + 6]
+            for i, d in enumerate(vis):
+                r_base = pygame.Rect(160, 198 + i * 74, 960, 60)
+                is_sel = (not self.bt_close_focused) and (self.bt_focus_idx == self.bt_scroll + i)
+                r = self._anim_rect(f"bt_dev_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
+                self._draw_themed_card(surf, r, sel_col if is_sel else card_col, brd_col, 3 if is_sel else 1, 12, is_foc=is_sel)
+                dname = str(d.get("name", "Unknown"))
+                if len(dname) > 54:
+                    dname = dname[:51] + "..."
+                surf.blit(b_font.render(dname, True, (245, 248, 255)), (r.x + 28, r.centery - 12))
+                st = str(d.get("status", "Paired"))
+                st_col = (120, 245, 168) if st == "Connected" else (180, 212, 252)
+                st_s = s_font.render(st, True, st_col)
+                surf.blit(st_s, st_s.get_rect(midright=(r.right - 28, r.centery)))
+
+        _cd = self.ctrl.active_device()
+        ctrl_name = _cd.get_name() if _cd is not None else "None detected"
+        self._blit_text_centered(surf, s_font.render(f"Active Controller: {ctrl_name}", True, (155, 175, 205)), (NATIVE_W // 2, 672))
+        self.btn_bt_close.draw(surf)
+        if self.ctrl.active_device() and self.bt_close_focused:
+            pygame.draw.rect(surf, (255, 225, 100), self.btn_bt_close.rect.inflate(8, 8), 3, border_radius=12)
+
+    # -----------------------------------------------------------------------
+    # THEME SWITCH Menu (Restored 4-row categorized picker)
+    # -----------------------------------------------------------------------
+    def _theme_groups(self) -> list[tuple[str, list[tuple[str, str, tuple[int, int, int], tuple[int, int, int]]]]]:
+        return [
+            ("Standard Themes", [
+                ("classic", "Classic", (24, 30, 44), (72, 92, 128)),
+                ("dark", "Darker", (14, 18, 28), (48, 62, 92)),
+                ("bright", "Brighter", (136, 152, 176), (195, 210, 232)),
+                ("sleek", "Sleek", (44, 14, 18), (195, 58, 72)),
+                ("stylish", "Stylish", (14, 32, 54), (48, 185, 195)),
+                ("emptiness", "Emptiness", (24, 10, 34), (195, 55, 210)),
+            ]),
+            ("Unique Themes", [
+                ("obsidian", "Obsidian Gold", (26, 24, 22), (235, 194, 108)),
+                ("nordic", "Nordic Frost", (32, 48, 66), (176, 218, 246)),
+                ("crimson", "Crimson", (44, 12, 18), (238, 92, 112)),
+                ("pure_gold", "Pure Gold", (56, 42, 10), (255, 218, 92)),
+                ("fire", "Fire", (72, 18, 10), (255, 168, 48)),
+                ("mechanical", "Mechanical", (44, 48, 56), (218, 174, 88)),
+            ]),
+            ("Colorful Themes", [
+                ("lime_pulse", "Lime Pulse", (20, 52, 22), (172, 248, 68)),
+                ("bubblegum", "Bubblegum", (68, 20, 48), (255, 148, 206)),
+                ("sunbeam", "Sunbeam", (62, 54, 14), (255, 238, 92)),
+                ("lavender", "Lavender", (42, 34, 82), (206, 192, 255)),
+                ("peach_sorbet", "Peach Sorbet", (72, 34, 24), (255, 202, 148)),
+                ("sky_pop", "Sky Pop", (20, 62, 106), (178, 234, 255)),
+            ]),
+            ("Rise of Lyric Themes", [
+                ("forteresso", "Forteresso de Beh", (72, 22, 10), (255, 168, 62)),
+                ("ungaland", "Ungaland", (44, 52, 18), (208, 232, 68)),
+            ]),
         ]
-        for i, ((lbl, fill_c, edge_c), r_base) in enumerate(zip(labels, rects)):
-            is_sel = (not self.data_close_focused) and (self.data_focus_idx == i)
-            r = self._anim_rect(f"data_btn_{i}", r_base, is_sel or r_base.collidepoint(self._last_mouse_pos))
-            pygame.draw.rect(surf, (sel_col if i < 2 else (130, 32, 42)) if is_sel else fill_c, r, border_radius=10)
-            pygame.draw.rect(surf, (255, 225, 100) if is_sel else edge_c, r, 3 if is_sel else 2, border_radius=10)
-            self._blit_text_centered(surf, b_font.render(lbl, True, (255, 255, 255)), r.center)
 
-        self._blit_text_centered(surf, s_font.render("Factory Reset erases all local data and closes StationX.", True, (235, 155, 165)), (NATIVE_W // 2, 592))
-
-        self.btn_data_close.draw(surf)
-        if self.ctrl.active_device() and self.data_close_focused:
-            pygame.draw.rect(surf, (255, 225, 100), self.btn_data_close.rect.inflate(8, 8), 3, border_radius=12)
-
-    # -----------------------------------------------------------------------
-    # THEME Scene (Row-Based Category Menu, 6 Themes Per Row)
-    # -----------------------------------------------------------------------
-    _THEME_PER_ROW = 6
-    _THEME_ROWS = [
-        ("Xinitiative Themes", [
-            ("classic", "Classic", "Slate Steel", (62, 74, 82), (42, 52, 60), (110, 175, 230)),
-            ("dark", "Darker", "Obsidian Night", (26, 32, 46), (12, 16, 26), (78, 120, 195)),
-            ("bright", "Brighter", "Frosted Silver", (175, 188, 205), (146, 160, 180), (130, 195, 245)),
-            ("sleek", "Sleek", "Deep & Bright Red", (168, 26, 34), (72, 12, 16), (235, 58, 72)),
-            ("stylish", "Stylish", "Navy & Teal", (22, 64, 112), (10, 32, 58), (42, 188, 198)),
-            ("emptiness", "Emptiness", "Magenta & Black", (96, 18, 118), (16, 6, 22), (205, 52, 215)),
-        ]),
-        ("Unique Themes", [
-            ("obsidian", "Obsidian Gold", "Charcoal & Gold", (108, 86, 46), (18, 18, 22), (242, 206, 122)),
-            ("nordic", "Nordic Frost", "Glacier & Ice", (78, 116, 152), (22, 34, 48), (214, 236, 252)),
-            ("crimson", "Crimson", "Velvet Ruby", (138, 24, 48), (32, 10, 16), (246, 118, 134)),
-            ("pure_gold", "Pure Gold", "Polished 24K", (236, 192, 68), (58, 42, 10), (255, 242, 168)),
-            ("fire", "Fire", "Molten Ember", (238, 82, 22), (48, 10, 6), (255, 206, 78)),
-            ("mechanical", "Mechanical", "Steel & Brass", (134, 142, 154), (26, 28, 34), (222, 178, 88)),
-        ]),
-        ("Colorful Themes", [
-            ("lime_pulse", "Lime Pulse", "Electric Lime", (108, 212, 36), (16, 48, 18), (208, 255, 98)),
-            ("bubblegum", "Bubblegum", "Hot Pink & Berry", (238, 78, 156), (64, 16, 44), (255, 196, 228)),
-            ("sunbeam", "Sunbeam", "Lemon Citrus", (244, 212, 34), (64, 52, 10), (255, 248, 152)),
-            ("lavender", "Lavender", "Lilac & Periwinkle", (148, 124, 244), (40, 30, 82), (222, 212, 255)),
-            ("peach_sorbet", "Peach Sorbet", "Apricot & Melon", (248, 146, 94), (74, 30, 20), (255, 228, 186)),
-            ("sky_pop", "Sky Pop", "Cerulean & Cloud", (62, 178, 250), (18, 56, 102), (222, 246, 255)),
-        ]),
-    ]
-
-    def _theme_flat_specs(self) -> list[tuple]:
-        out: list[tuple] = []
-        for _cat, items in self._THEME_ROWS:
-            out.extend(items)
-        return out
-
-    def _theme_row_panel_rect(self, row: int, scroll_y: float | None = None) -> pygame.Rect:
-        sy = self.theme_scroll_y if scroll_y is None else scroll_y
-        pw, ph, gap_y = 1232, 250, 20
-        px = (NATIVE_W - pw) // 2
-        py = int(152 + row * (ph + gap_y) - sy)
-        return pygame.Rect(px, py, pw, ph)
-
-    def _get_theme_row_panel_surf(self, size: tuple[int, int], brd_col: tuple[int, int, int]) -> pygame.Surface:
-        cache_key = (size, brd_col)
-        cached = getattr(self, "_theme_row_panel_cache", None)
-        if cached is not None and cached[0] == cache_key:
-            return cached[1]
-        s = pygame.Surface(size, pygame.SRCALPHA)
-        pygame.draw.rect(s, (10, 14, 24, 122), s.get_rect(), border_radius=18)
-        pygame.draw.rect(s, (brd_col[0], brd_col[1], brd_col[2], 98), s.get_rect(), 2, border_radius=18)
-        self._theme_row_panel_cache = (cache_key, s)
-        return s
+    def _apply_theme_choice(self, theme_id: str, theme_label: str) -> None:
+        self.sys_settings["theme"] = theme_id
+        save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
+        self.assets.set_theme(theme_id)
+        if hasattr(self, "refresh_theme_buttons"):
+            try:
+                self.refresh_theme_buttons()
+            except Exception:
+                pass
+        self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 20, 14)
+        self.play_sfx("confirm")
+        self.set_status(f"Theme set to {theme_label}", 2.2)
 
     def enter_theme(self) -> None:
         self.play_sfx("next")
         self.scene = "THEME"
-        self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        cur = str(self.sys_settings.get("theme", "classic"))
-        keys = [s[0] for s in self._theme_flat_specs()]
-        self.theme_focus_idx = keys.index(cur) if cur in keys else 0
+        self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 20, 14)
+        groups = self._theme_groups()
+        cur_t = str(self.sys_settings.get("theme", "classic"))
+        self.theme_row_idx = 0
+        self.theme_col_idx = 0
+        for ri, (_, items) in enumerate(groups):
+            for ci, (tid, _, _, _) in enumerate(items):
+                if tid == cur_t:
+                    self.theme_row_idx = ri
+                    self.theme_col_idx = ci
+                    break
         self.theme_close_focused = False
-        self.theme_scroll_y = 0.0
-        self._theme_row_panel_cache = None
+        self.theme_scroll = 0
+        self._ensure_theme_visible()
 
-    def _theme_card_rect(self, i: int, scroll_y: float | None = None) -> pygame.Rect:
-        cw, ch, gap = 190, 202, 12
-        col = i % self._THEME_PER_ROW
-        row = i // self._THEME_PER_ROW
-        pr = self._theme_row_panel_rect(row, scroll_y=scroll_y)
-        cx = pr.x + 16 + col * (cw + gap)
-        cy = pr.y + 34
-        return pygame.Rect(cx, cy, cw, ch)
+    def _ensure_theme_visible(self) -> None:
+        if not hasattr(self, "theme_scroll"):
+            self.theme_scroll = 0
+        row_h = 154
+        top_y = 128
+        view_h = NATIVE_H - top_y - 46
+        max_scroll = max(0, len(self._theme_groups()) * row_h - view_h)
+        ry = self.theme_row_idx * row_h
+        if ry < self.theme_scroll:
+            self.theme_scroll = ry
+        elif ry + row_h > self.theme_scroll + view_h:
+            self.theme_scroll = ry + row_h - view_h
+        self.theme_scroll = max(0, min(max_scroll, self.theme_scroll))
 
-    def _ensure_theme_row_visible(self) -> None:
-        num_rows = len(self._THEME_ROWS)
-        ph, gap_y = 250, 20
-        content_h = num_rows * ph + max(0, num_rows - 1) * gap_y
-        view_h = NATIVE_H - 152 - 24
-        max_scroll = max(0.0, float(content_h - view_h))
-        if max_scroll <= 0.0:
-            self.theme_scroll_y = 0.0
-            return
-        row = self.theme_focus_idx // self._THEME_PER_ROW
-        row_top = row * (ph + gap_y)
-        row_bot = row_top + ph
-        if row_top < self.theme_scroll_y:
-            self.theme_scroll_y = float(row_top)
-        elif row_bot > self.theme_scroll_y + view_h:
-            self.theme_scroll_y = float(row_bot - view_h)
-        self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y))
-
-    def _apply_theme(self, theme_key: str) -> None:
-        self.play_sfx("press")
-        self.sys_settings["theme"] = theme_key
-        save_json(SYSTEM_SETTINGS_FILE, self.sys_settings)
-        self.assets.set_theme(theme_key)
-        self.btn_theme_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        self._theme_row_panel_cache = None
-        names = {s[0]: s[1] for s in self._theme_flat_specs()}
-        self.set_status(f"System Theme: {names.get(theme_key, 'Classic')}", 2.0)
+    def _theme_card_rect(self, ri: int, ci: int, n_cols: int) -> pygame.Rect:
+        cols = 3
+        sub_row = ci // cols
+        sub_col = ci % cols
+        cw, ch = 330, 46
+        gap_x, gap_y = 22, 12
+        total_w = cols * cw + (cols - 1) * gap_x
+        start_x = (NATIVE_W - total_w) // 2
+        row_y = 128 + ri * 154 - self.theme_scroll
+        return pygame.Rect(start_x + sub_col * (cw + gap_x), row_y + 36 + sub_row * (ch + gap_y), cw, ch)
 
     def update_theme(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_theme_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.theme_close_focused))
-        specs = self._theme_flat_specs()
-        keys = [s[0] for s in specs]
-        total = len(keys)
-        per_row = self._THEME_PER_ROW
+        groups = self._theme_groups()
+        max_scroll = max(0, len(groups) * 154 - (NATIVE_H - 174))
         for ev in events:
             if self.btn_theme_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
                 return
-            if ev.type == pygame.KEYDOWN:
+            if ev.type == pygame.MOUSEWHEEL:
+                self.theme_scroll = max(0, min(max_scroll, self.theme_scroll - ev.y * 48))
+            elif ev.type == pygame.MOUSEMOTION:
+                for ri, (_, items) in enumerate(groups):
+                    for ci, _ in enumerate(items):
+                        r = self._theme_card_rect(ri, ci, len(items))
+                        if r.collidepoint(mouse_pos) and r.bottom > 118 and r.top < NATIVE_H - 36:
+                            self.theme_close_focused = False
+                            self.theme_row_idx = ri
+                            self.theme_col_idx = ci
+                            break
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                for ri, (_, items) in enumerate(groups):
+                    for ci, (tid, label, _, _) in enumerate(items):
+                        r = self._theme_card_rect(ri, ci, len(items))
+                        if r.collidepoint(mouse_pos) and r.bottom > 118 and r.top < NATIVE_H - 36:
+                            self.theme_close_focused = False
+                            self.theme_row_idx = ri
+                            self.theme_col_idx = ci
+                            self._apply_theme_choice(tid, label)
+                            return
+            elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     self.enter_settings()
                     return
-                elif ev.key == pygame.K_LEFT:
-                    self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx - 1) % total
-                    self._ensure_theme_row_visible()
-                elif ev.key == pygame.K_RIGHT:
-                    self.theme_close_focused = False
-                    self.theme_focus_idx = (self.theme_focus_idx + 1) % total
-                    self._ensure_theme_row_visible()
                 elif ev.key == pygame.K_UP:
-                    if not self.theme_close_focused and self.theme_focus_idx >= per_row:
-                        self.theme_focus_idx -= per_row
-                        self._ensure_theme_row_visible()
-                    else:
+                    if self.theme_close_focused:
+                        continue
+                    if self.theme_row_idx == 0 and self.theme_col_idx < 3:
                         self.theme_close_focused = True
+                    elif self.theme_col_idx >= 3:
+                        self.theme_col_idx -= 3
+                    else:
+                        self.theme_row_idx -= 1
+                        prev_n = len(groups[self.theme_row_idx][1])
+                        self.theme_col_idx = min(prev_n - 1, (self.theme_col_idx % 3) + (3 if prev_n > 3 else 0))
+                    self._ensure_theme_visible()
                 elif ev.key == pygame.K_DOWN:
                     if self.theme_close_focused:
                         self.theme_close_focused = False
-                        self._ensure_theme_row_visible()
-                    elif self.theme_focus_idx + per_row < total:
-                        self.theme_focus_idx += per_row
-                        self._ensure_theme_row_visible()
-                    elif self.theme_focus_idx // per_row < (total - 1) // per_row:
-                        self.theme_focus_idx = total - 1
-                        self._ensure_theme_row_visible()
+                        self.theme_row_idx = 0
+                        self.theme_col_idx = 0
+                    else:
+                        cur_n = len(groups[self.theme_row_idx][1])
+                        if self.theme_col_idx + 3 < cur_n:
+                            self.theme_col_idx += 3
+                        elif self.theme_row_idx < len(groups) - 1:
+                            self.theme_row_idx += 1
+                            next_n = len(groups[self.theme_row_idx][1])
+                            self.theme_col_idx = min(next_n - 1, self.theme_col_idx % 3)
+                    self._ensure_theme_visible()
+                elif ev.key == pygame.K_LEFT and not self.theme_close_focused:
+                    cur_n = len(groups[self.theme_row_idx][1])
+                    self.theme_col_idx = (self.theme_col_idx - 1) % cur_n
+                elif ev.key == pygame.K_RIGHT and not self.theme_close_focused:
+                    cur_n = len(groups[self.theme_row_idx][1])
+                    self.theme_col_idx = (self.theme_col_idx + 1) % cur_n
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
                     if self.theme_close_focused:
                         self.enter_settings()
                         return
-                    self._apply_theme(keys[self.theme_focus_idx])
+                    tid, label, _, _ = groups[self.theme_row_idx][1][self.theme_col_idx]
+                    self._apply_theme_choice(tid, label)
                     return
-            elif ev.type == pygame.MOUSEWHEEL and len(self._THEME_ROWS) > 2:
-                ph, gap_y = 250, 20
-                content_h = len(self._THEME_ROWS) * ph + max(0, len(self._THEME_ROWS) - 1) * gap_y
-                max_scroll = max(0.0, float(content_h - (NATIVE_H - 152 - 24)))
-                self.theme_scroll_y = max(0.0, min(max_scroll, self.theme_scroll_y - ev.y * 54.0))
-            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                if self.btn_theme_close.rect.collidepoint(mouse_pos):
-                    continue
-                _clip_r = pygame.Rect(0, 144, NATIVE_W, NATIVE_H - 144)
-                if not _clip_r.collidepoint(mouse_pos):
-                    continue
-                for i, tk in enumerate(keys):
-                    _cr = self._theme_card_rect(i)
-                    if _cr.colliderect(_clip_r) and _cr.collidepoint(mouse_pos):
-                        self.theme_close_focused = False
-                        self.theme_focus_idx = i
-                        self._apply_theme(tk)
-                        return
 
         acts = self.ctrl_actions
         if "back" in acts:
-            if self.theme_close_focused:
-                self.enter_settings()
-            else:
-                self.theme_close_focused = True
+            self.enter_settings()
             return
         if self.theme_close_focused:
             if "dpad_down" in acts:
                 self.theme_close_focused = False
-                self._ensure_theme_row_visible()
+                self.theme_row_idx = 0
+                self.theme_col_idx = 0
+                self._ensure_theme_visible()
             elif "confirm" in acts:
                 self.enter_settings()
-                return
         else:
+            cur_n = len(groups[self.theme_row_idx][1])
             if "dpad_up" in acts:
-                if self.theme_focus_idx >= per_row:
-                    self.theme_focus_idx -= per_row
-                    self._ensure_theme_row_visible()
-                else:
+                if self.theme_row_idx == 0 and self.theme_col_idx < 3:
                     self.theme_close_focused = True
+                elif self.theme_col_idx >= 3:
+                    self.theme_col_idx -= 3
+                else:
+                    self.theme_row_idx -= 1
+                    prev_n = len(groups[self.theme_row_idx][1])
+                    self.theme_col_idx = min(prev_n - 1, (self.theme_col_idx % 3) + (3 if prev_n > 3 else 0))
+                self._ensure_theme_visible()
             elif "dpad_down" in acts:
-                if self.theme_focus_idx + per_row < total:
-                    self.theme_focus_idx += per_row
-                    self._ensure_theme_row_visible()
-                elif self.theme_focus_idx // per_row < (total - 1) // per_row:
-                    self.theme_focus_idx = total - 1
-                    self._ensure_theme_row_visible()
+                if self.theme_col_idx + 3 < cur_n:
+                    self.theme_col_idx += 3
+                elif self.theme_row_idx < len(groups) - 1:
+                    self.theme_row_idx += 1
+                    next_n = len(groups[self.theme_row_idx][1])
+                    self.theme_col_idx = min(next_n - 1, self.theme_col_idx % 3)
+                self._ensure_theme_visible()
             elif "dpad_left" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx - 1) % total
-                self._ensure_theme_row_visible()
+                self.theme_col_idx = (self.theme_col_idx - 1) % cur_n
             elif "dpad_right" in acts:
-                self.theme_focus_idx = (self.theme_focus_idx + 1) % total
-                self._ensure_theme_row_visible()
+                self.theme_col_idx = (self.theme_col_idx + 1) % cur_n
             elif "confirm" in acts:
-                self._apply_theme(keys[self.theme_focus_idx])
-                return
+                tid, label, _, _ = groups[self.theme_row_idx][1][self.theme_col_idx]
+                self._apply_theme_choice(tid, label)
 
     def draw_theme(self, surf: pygame.Surface) -> None:
         bg_col, card_col, sel_col, brd_col = self._theme_colors()
         self._draw_theme_bg(surf)
-        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 30)
-        cat_font = self.assets.font("Roboto-Regular.ttf", 15)
-        b_font = self.assets.font("Roboto-Regular.ttf", 18)
-        s_font = self.assets.font("Roboto-Regular.ttf", 14)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 34)
+        g_font = self.assets.font("Roboto-Bold.ttf", 20)
+        b_font = self.assets.font("Roboto-Regular.ttf", 19)
+        s_font = self.assets.font("Roboto-Regular.ttf", 15)
 
-        surf.blit(pygame.transform.smoothscale(self.assets.img("SettingsButton.png"), (84, 84)), (NATIVE_W // 2 - 42, 10))
-        self._blit_text_centered(surf, h_font.render("System Theme", True, (255, 255, 255)), (NATIVE_W // 2, 114))
+        t_surf = h_font.render("System Themes", True, (255, 255, 255))
+        self._blit_text_centered(surf, t_surf, (NATIVE_W // 2, 54))
+        sub = s_font.render("Select a theme to apply instantly  |  Scroll or D-pad to browse all rows", True, (185, 205, 232))
+        self._blit_text_centered(surf, sub, (NATIVE_W // 2, 92))
 
-        active_theme = str(self.sys_settings.get("theme", "classic"))
-        idx_offset = 0
-        clip_rect = pygame.Rect(0, 144, NATIVE_W, NATIVE_H - 144)
-        old_clip = surf.get_clip()
-        surf.set_clip(clip_rect)
-        for row_idx, (cat_label, row_items) in enumerate(self._THEME_ROWS):
-            pr = self._theme_row_panel_rect(row_idx)
-            if pr.bottom >= clip_rect.top and pr.top <= clip_rect.bottom:
-                panel_surf = self._get_theme_row_panel_surf((pr.w, pr.h), brd_col)
-                surf.blit(panel_surf, pr.topleft)
-                lbl_s = cat_font.render(cat_label, True, (215, 228, 246))
-                surf.blit(lbl_s, (pr.x + 20, pr.y + 9))
+        cur_t = str(self.sys_settings.get("theme", "classic"))
+        groups = self._theme_groups()
+        clip_r = pygame.Rect(0, 120, NATIVE_W, NATIVE_H - 160)
+        prev_clip = surf.get_clip()
+        surf.set_clip(clip_r)
+        for ri, (gname, items) in enumerate(groups):
+            gy = 128 + ri * 154 - self.theme_scroll
+            lbl = g_font.render(gname, True, (215, 230, 255))
+            surf.blit(lbl, (123, gy + 4))
+            for ci, (tid, label, c_bg, c_acc) in enumerate(items):
+                r_base = self._theme_card_rect(ri, ci, len(items))
+                is_foc = (not self.theme_close_focused) and (self.theme_row_idx == ri) and (self.theme_col_idx == ci)
+                is_active = (tid == cur_t)
+                r = self._anim_rect(f"theme_{ri}_{ci}", r_base, is_foc or r_base.collidepoint(self._last_mouse_pos))
+                pygame.draw.rect(surf, c_bg, r, border_radius=10)
+                sw_r = pygame.Rect(r.x + 10, r.y + 8, 20, r.h - 16)
+                pygame.draw.rect(surf, c_acc, sw_r, border_radius=6)
+                out_col = (255, 228, 110) if is_foc else ((130, 245, 175) if is_active else c_acc)
+                pygame.draw.rect(surf, out_col, r, 4 if is_foc else (2 if is_active else 1), border_radius=10)
+                txt_disp = label + (" ✓" if is_active else "")
+                ls = b_font.render(txt_disp, True, (245, 248, 255))
+                max_tw = r.w - 48
+                if ls.get_width() > max_tw:
+                    nh = max(12, int(ls.get_height() * (max_tw / float(ls.get_width()))))
+                    ls = pygame.transform.smoothscale(ls, (max_tw, nh))
+                surf.blit(ls, ls.get_rect(midleft=(r.x + 40, r.centery)))
+        surf.set_clip(prev_clip)
 
-            for col_idx, (tkey, title, sub_txt, p_top, p_bot, p_acc) in enumerate(row_items):
-                i = idx_offset + col_idx
-                r_base = self._theme_card_rect(i)
-                if r_base.bottom < clip_rect.top or r_base.top > clip_rect.bottom:
-                    continue
-                is_foc = (not self.theme_close_focused) and (self.theme_focus_idx == i)
-                is_act = active_theme == tkey
-                r = self._anim_rect(f"thm_card_{i}", r_base, is_foc or r_base.collidepoint(self._last_mouse_pos))
-                self._draw_themed_card(
-                    surf,
-                    r,
-                    sel_col if is_foc else card_col,
-                    (110, 215, 255) if is_act else brd_col,
-                    3 if is_foc else (2 if is_act else 1),
-                    14,
-                    is_foc=is_foc,
-                )
-
-                prev = pygame.Rect(r.x + 16, r.y + 16, r.w - 32, 70)
-                pygame.draw.rect(surf, p_bot, prev, border_radius=8)
-                pygame.draw.rect(surf, p_top, (prev.x, prev.y, prev.w, 19), border_radius=8)
-                pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 27, prev.w - 20, 14), border_radius=4)
-                pygame.draw.rect(surf, p_acc, (prev.x + 10, prev.y + 47, (prev.w - 28) // 2, 13), border_radius=4)
-                pygame.draw.rect(surf, p_top, (prev.x + 18 + (prev.w - 28) // 2, prev.y + 47, (prev.w - 28) // 2, 13), border_radius=4)
-
-                self._blit_text_centered(surf, b_font.render(title, True, (255, 255, 255)), (r.centerx, r.y + 114))
-                self._blit_text_centered(surf, s_font.render(sub_txt, True, (195, 210, 230)), (r.centerx, r.y + 142))
-                badge = "ACTIVE" if is_act else "Select"
-                b_col = (120, 245, 175) if is_act else (200, 215, 235)
-                self._blit_text_centered(surf, s_font.render(badge, True, b_col), (r.centerx, r.y + 174))
-            idx_offset += len(row_items)
-        surf.set_clip(old_clip)
-
-        if len(self._THEME_ROWS) > 2:
-            _ch = len(self._THEME_ROWS) * 250 + max(0, len(self._THEME_ROWS) - 1) * 20
-            _vh = NATIVE_H - 152 - 24
-            if _ch > _vh:
-                _tr = pygame.Rect(1268, 152, 6, _vh)
-                pygame.draw.rect(surf, (40, 52, 74), _tr, border_radius=3)
-                _th = max(24, int(_vh * (_vh / float(_ch))))
-                _ty = 152 + int((_vh - _th) * (self.theme_scroll_y / max(1.0, float(_ch - _vh))))
-                pygame.draw.rect(surf, brd_col, (1268, _ty, 6, _th), border_radius=3)
+        foot = s_font.render("Enter / A: Apply   |   Esc / B: Back to Settings", True, (155, 175, 205))
+        self._blit_text_centered(surf, foot, (NATIVE_W // 2, NATIVE_H - 22))
         self.btn_theme_close.draw(surf)
         if self.ctrl.active_device() and self.theme_close_focused:
             pygame.draw.rect(surf, (255, 225, 100), self.btn_theme_close.rect.inflate(8, 8), 3, border_radius=12)
 
-
-
-
     # -----------------------------------------------------------------------
-    # AVATAR MAKER Scene (BO2 Emblem-Style Layer, Primitive & Pixel Brush Editor)
-    # FlipX: 128x128, 128 layers, 1px brush, 24 colors
-    # StationX: 256x256, 256 layers, 2px brush, 32 colors
-    # Full controller navigation across EVERY control + Canvas mode
+    # AVATAR MAKER Placeholder (prevents missing-method crash)
     # -----------------------------------------------------------------------
-    _AVM_SHAPES = ("square", "circle", "triangle", "diamond", "star", "ring", "line")
-    _AVM_COLORS = [(255, 255, 255), (200, 208, 220), (118, 126, 140), (20, 24, 34), (235, 64, 52), (245, 138, 42), (248, 198, 48), (245, 232, 66), (132, 224, 62), (46, 186, 98), (52, 214, 218), (74, 168, 248), (42, 92, 226), (98, 72, 218), (168, 74, 232), (242, 86, 168), (255, 198, 178), (222, 168, 118), (146, 86, 46), (82, 46, 26), (148, 22, 42), (22, 98, 78), (24, 58, 112), (255, 128, 192), (255, 238, 196), (192, 255, 198), (178, 238, 255), (222, 196, 255), (255, 112, 82), (82, 255, 178), (118, 148, 255), (68, 78, 96)]
-    _AVM_COLOR_ROWS = 4
-
     def enter_avatar_maker(self) -> None:
         self.play_sfx("next")
-        self.scene = "AVATAR_MAKER"
-        self.btn_avm_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
-        self.avm_canvas_size = AVATAR_CANVAS_SIZE
-        self.avm_dragging = False
-        self.avm_drag_off = (0.0, 0.0)
-        self.avm_paint_target = "layer"  # "layer" | "bg" | "brush"
-        self.avm_bg_color = [24, 34, 56]
-        self.avm_layers: list[dict] = []
-        self.avm_sel = 0
-        self.avm_notice = ""
-        self.avm_notice_t = 0.0
-        self.avm_brush_color = [255, 255, 255]
-        self.avm_brush_down = False
-        self.avm_brush_last: tuple[int, int] | None = None
-        self.avm_brush_cursor = [AVATAR_CANVAS_SIZE // 2, AVATAR_CANVAS_SIZE // 2]
-        self.avm_brush_surf = pygame.Surface((AVATAR_CANVAS_SIZE, AVATAR_CANVAS_SIZE), pygame.SRCALPHA)
-        if CUSTOM_AVATAR_BRUSH_PNG.is_file():
-            try:
-                loaded_b = pygame.image.load(str(CUSTOM_AVATAR_BRUSH_PNG)).convert_alpha()
-                self.avm_brush_surf.blit(pygame.transform.scale(loaded_b, (AVATAR_CANVAS_SIZE, AVATAR_CANVAS_SIZE)), (0, 0))
-            except Exception:
-                pass
-
-        # Full controller focus state:
-        # "close", "canvas", "shape_0..6", "r1_0..3", "r2_0..3",
-        # "mode_layer", "mode_bg", "mode_brush",
-        # "sw_0..N", "thick_m", "thick_p", "clear", "back", "save"
-        self.avm_focus = "shape_0"
-        self.avm_canvas_active = False
-
-        max_layers = 256
-        saved = load_json(CUSTOM_AVATAR_LAYERS, None)
-        if isinstance(saved, dict) and isinstance(saved.get("layers"), list):
-            bg = saved.get("bg_color")
-            if isinstance(bg, list) and len(bg) == 3:
-                self.avm_bg_color = [int(bg[0]), int(bg[1]), int(bg[2])]
-            for lay in saved["layers"][:max_layers]:
-                if isinstance(lay, dict) and lay.get("shape") in self._AVM_SHAPES:
-                    self.avm_layers.append({
-                        "shape": str(lay["shape"]),
-                        "x": float(lay.get("x", 0.5)),
-                        "y": float(lay.get("y", 0.5)),
-                        "size": float(lay.get("size", 0.34)),
-                        "angle": float(lay.get("angle", 0.0)),
-                        "thick": float(lay.get("thick", 0.08)),
-                        "color": [int(c) for c in (lay.get("color") or [255, 255, 255])[:3]],
-                    })
-
-        if not self.avm_layers:
-            self.avm_layers = [
-                {"shape": "circle", "x": 0.5, "y": 0.5, "size": 0.72, "angle": 0.0, "thick": 0.08, "color": [42, 92, 226]},
-                {"shape": "star", "x": 0.5, "y": 0.5, "size": 0.42, "angle": 0.0, "thick": 0.08, "color": [248, 198, 48]},
-            ]
-        self.avm_sel = max(0, min(len(self.avm_layers) - 1, 0))
-
-    def _avm_render_surface(self, px_size: int) -> pygame.Surface:
-        import math
-        s = pygame.Surface((px_size, px_size), pygame.SRCALPHA)
-        s.fill(tuple(self.avm_bg_color))
-
-        for lay in self.avm_layers:
-            shape = lay.get("shape", "square")
-            cx = lay.get("x", 0.5) * px_size
-            cy = lay.get("y", 0.5) * px_size
-            rad = max(2.0, lay.get("size", 0.3) * px_size * 0.5)
-            ang = math.radians(float(lay.get("angle", 0.0)))
-            thick = max(2, int(lay.get("thick", 0.08) * px_size))
-            col = tuple(int(max(0, min(255, c))) for c in lay.get("color", [255, 255, 255])[:3])
-
-            def _rot_pts(pts: list[tuple[float, float]]) -> list[tuple[int, int]]:
-                ca, sa = math.cos(ang), math.sin(ang)
-                out_pts = []
-                for px, py in pts:
-                    rx = cx + px * ca - py * sa
-                    ry = cy + px * sa + py * ca
-                    out_pts.append((int(round(rx)), int(round(ry))))
-                return out_pts
-
-            if shape == "square":
-                pts = [(-rad, -rad), (rad, -rad), (rad, rad), (-rad, rad)]
-                pygame.draw.polygon(s, col, _rot_pts(pts))
-            elif shape == "diamond":
-                pts = [(0, -rad), (rad, 0), (0, rad), (-rad, 0)]
-                pygame.draw.polygon(s, col, _rot_pts(pts))
-            elif shape == "triangle":
-                pts = [(0, -rad), (rad * 0.95, rad * 0.8), (-rad * 0.95, rad * 0.8)]
-                pygame.draw.polygon(s, col, _rot_pts(pts))
-            elif shape == "star":
-                pts = []
-                for i in range(10):
-                    r = rad if (i % 2 == 0) else rad * 0.44
-                    a = -math.pi / 2 + i * (math.pi / 5)
-                    pts.append((math.cos(a) * r, math.sin(a) * r))
-                pygame.draw.polygon(s, col, _rot_pts(pts))
-            elif shape == "circle":
-                pygame.draw.circle(s, col, (int(round(cx)), int(round(cy))), int(round(rad)))
-            elif shape == "ring":
-                w = max(2, min(int(round(rad)), thick))
-                pygame.draw.circle(s, col, (int(round(cx)), int(round(cy))), int(round(rad)), w)
-            elif shape == "line":
-                p0, p1 = _rot_pts([(-rad, 0), (rad, 0)])
-                pygame.draw.line(s, col, p0, p1, thick)
-        if hasattr(self, "avm_brush_surf") and self.avm_brush_surf is not None:
-            s.blit(self.avm_brush_surf, (0, 0))
-        return s
-
-    def _avm_paint_at(self, bx: int, by: int, last: tuple[int, int] | None = None) -> None:
-        col = tuple(self.avm_brush_color)
-        if last is not None:
-            pygame.draw.line(self.avm_brush_surf, col, last, (bx, by), AVATAR_BRUSH_PX)
-        if AVATAR_BRUSH_PX <= 1:
-            self.avm_brush_surf.set_at((bx, by), (*col, 255))
-        else:
-            pygame.draw.rect(self.avm_brush_surf, (*col, 255), (bx, by, AVATAR_BRUSH_PX, AVATAR_BRUSH_PX))
-
-    def _avm_save_avatar(self) -> None:
-        try:
-            CUSTOM_AVATAR_DIR.mkdir(parents=True, exist_ok=True)
-            out_surf = self._avm_render_surface(self.avm_canvas_size)
-            pygame.image.save(out_surf, str(CUSTOM_AVATAR_PNG))
-            if hasattr(self, "avm_brush_surf") and self.avm_brush_surf is not None:
-                pygame.image.save(self.avm_brush_surf, str(CUSTOM_AVATAR_BRUSH_PNG))
-            save_json(CUSTOM_AVATAR_LAYERS, {
-                "canvas_size": self.avm_canvas_size,
-                "bg_color": self.avm_bg_color,
-                "layers": self.avm_layers,
-            })
-            for ck in list(self._pfp_cache.keys()):
-                if ck[0] == "custom":
-                    del self._pfp_cache[ck]
-            self.draft_pfp = "custom"
-            if self.account.get("created"):
-                self.account["pfp"] = "custom"
-                save_json(ACCOUNT_FILE, self.account)
-                db = load_json(ACCOUNTS_DB_FILE, [])
-                uid = str(self.account.get("uniqueID", ""))
-                if isinstance(db, list) and uid:
-                    for a in db:
-                        if isinstance(a, dict) and str(a.get("uniqueID", "")) == uid:
-                            a["pfp"] = "custom"
-                    save_json(ACCOUNTS_DB_FILE, db)
-            self.play_sfx("start")
-            self.avm_notice = f"Saved {self.avm_canvas_size}x{self.avm_canvas_size} avatar!"
-            self.avm_notice_t = 2.5
-            self.set_status(f"Custom {self.avm_canvas_size}x{self.avm_canvas_size} avatar saved!", 2.5)
-        except Exception as exc:
-            self.avm_notice = f"Save failed: {str(exc).replace(chr(92), '/')[:40]}"
-            self.avm_notice_t = 3.0
-
-    def _avm_rects(self) -> dict:
-        px = 532
-        pw = 652
-        bh = 38
-        gap = 10
-        shape_y = 118 + 30
-        sw = (pw - gap * 6) // 7
-        shapes = [pygame.Rect(px + i * (sw + gap), shape_y, sw, bh) for i in range(7)]
-
-        ctrl_y = shape_y + bh + 16
-        cw = (pw - gap * 3) // 4
-        row1 = [pygame.Rect(px + i * (cw + gap), ctrl_y, cw, bh) for i in range(4)]
-        ctrl_y2 = ctrl_y + bh + 10
-        row2 = [pygame.Rect(px + i * (cw + gap), ctrl_y2, cw, bh) for i in range(4)]
-
-        cm_y = ctrl_y2 + bh + 16
-        mw = (pw - gap * 2) // 3
-        mode_layer = pygame.Rect(px, cm_y, mw, bh - 4)
-        mode_bg = pygame.Rect(px + mw + gap, cm_y, mw, bh - 4)
-        mode_brush = pygame.Rect(px + (mw + gap) * 2, cm_y, mw, bh - 4)
-
-        sw_y = cm_y + bh + 10
-        ssz = 34
-        sgap = 6
-        swatches = []
-        for i in range(len(self._AVM_COLORS)):
-            col_i = i % 8
-            row_i = i // 8
-            swatches.append(pygame.Rect(px + col_i * (ssz + sgap), sw_y + row_i * (ssz + sgap), ssz, ssz))
-
-        tx = px + 8 * (ssz + sgap) + 14
-        tw = max(90, (px + pw) - tx)
-        thick_m = pygame.Rect(tx, sw_y, (tw - gap) // 2, ssz)
-        thick_p = pygame.Rect(tx + (tw - gap) // 2 + gap, sw_y, (tw - gap) // 2, ssz)
-        clear_b = pygame.Rect(tx, sw_y + ssz + sgap, tw, ssz)
-
-        act_y = 588
-        aw = (pw - gap) // 2
-        btn_back = pygame.Rect(px, act_y, aw, 50)
-        btn_save = pygame.Rect(px + aw + gap, act_y, aw, 50)
-
-        canvas_r = pygame.Rect(96, 166, 384, 384)
-        return {
-            "canvas": canvas_r,
-            "shapes": shapes,
-            "row1": row1,
-            "row2": row2,
-            "mode_layer": mode_layer,
-            "mode_bg": mode_bg,
-            "mode_brush": mode_brush,
-            "swatches": swatches,
-            "thick_m": thick_m,
-            "thick_p": thick_p,
-            "clear": clear_b,
-            "back": btn_back,
-            "save": btn_save,
-        }
-
-    def _avm_exit(self) -> None:
-        self.play_sfx("prev")
-        self.scene = "ACCOUNT"
-        self.acc_mode = "customize"
-        self.acc_focus = "cust_avatar"
-
-    def _avm_activate_focus(self, f: str) -> None:
-        cur = self.avm_layers[self.avm_sel] if (self.avm_layers and 0 <= self.avm_sel < len(self.avm_layers)) else None
-        max_layers = 256
-        if f == "close" or f == "back":
-            self._avm_exit()
-        elif f == "save":
-            self._avm_save_avatar()
-        elif f == "canvas":
-            self.avm_canvas_active = True
-            self.play_sfx("press")
-        elif f == "mode_layer":
-            self.avm_paint_target = "layer"
-            self.play_sfx("select")
-        elif f == "mode_bg":
-            self.avm_paint_target = "bg"
-            self.play_sfx("select")
-        elif f == "mode_brush":
-            self.avm_paint_target = "brush"
-            self.play_sfx("select")
-        elif f == "clear":
-            self.avm_layers = []
-            self.avm_sel = 0
-            self.avm_brush_surf.fill((0, 0, 0, 0))
-            self.play_sfx("prev")
-        elif f == "thick_m" and cur is not None:
-            cur["thick"] = max(0.02, cur["thick"] - 0.02)
-            self.play_sfx("select")
-        elif f == "thick_p" and cur is not None:
-            cur["thick"] = min(0.28, cur["thick"] + 0.02)
-            self.play_sfx("select")
-        elif f.startswith("shape_"):
-            idx = int(f.split("_")[1])
-            sh = self._AVM_SHAPES[idx]
-            if len(self.avm_layers) < max_layers:
-                col = list(cur["color"]) if cur is not None else [255, 255, 255]
-                self.avm_layers.append({
-                    "shape": sh, "x": 0.5, "y": 0.5,
-                    "size": 0.42 if sh != "line" else 0.65,
-                    "angle": 0.0, "thick": 0.08, "color": col,
-                })
-                self.avm_sel = len(self.avm_layers) - 1
-                self.play_sfx("press")
-        elif f.startswith("r1_") and cur is not None:
-            i = int(f.split("_")[1])
-            if i == 0:
-                cur["size"] = max(0.06, cur["size"] - 0.07)
-            elif i == 1:
-                cur["size"] = min(1.6, cur["size"] + 0.07)
-            elif i == 2:
-                cur["angle"] = (cur["angle"] - 15.0) % 360.0
-            elif i == 3:
-                cur["angle"] = (cur["angle"] + 15.0) % 360.0
-            self.play_sfx("select")
-        elif f.startswith("r2_"):
-            i = int(f.split("_")[1])
-            if i == 0 and self.avm_layers:
-                self.avm_sel = (self.avm_sel - 1) % len(self.avm_layers)
-            elif i == 1 and self.avm_layers:
-                self.avm_sel = (self.avm_sel + 1) % len(self.avm_layers)
-            elif i == 2 and self.avm_layers and self.avm_sel < len(self.avm_layers) - 1:
-                j = self.avm_sel
-                self.avm_layers[j], self.avm_layers[j + 1] = self.avm_layers[j + 1], self.avm_layers[j]
-                self.avm_sel += 1
-            elif i == 3 and self.avm_layers and self.avm_sel > 0:
-                j = self.avm_sel
-                self.avm_layers[j], self.avm_layers[j - 1] = self.avm_layers[j - 1], self.avm_layers[j]
-                self.avm_sel -= 1
-            self.play_sfx("select")
-        elif f.startswith("sw_"):
-            idx = int(f.split("_")[1])
-            col = list(self._AVM_COLORS[idx])
-            if self.avm_paint_target == "bg":
-                self.avm_bg_color = col
-            elif self.avm_paint_target == "brush":
-                self.avm_brush_color = col
-            elif cur is not None:
-                cur["color"] = col
-            self.play_sfx("select")
-
-    def _avm_nav_grid(self) -> list[list[str]]:
-        rows = [
-            [f"shape_{i}" for i in range(7)],
-            [f"r1_{i}" for i in range(4)],
-            [f"r2_{i}" for i in range(4)],
-            ["mode_layer", "mode_bg", "mode_brush"],
-        ]
-        for r in range(self._AVM_COLOR_ROWS):
-            sw_row = [f"sw_{r * 8 + c}" for c in range(8)]
-            if r == 0:
-                sw_row.extend(["thick_m", "thick_p"])
-            elif r == 1:
-                sw_row.append("clear")
-            rows.append(sw_row)
-        rows.append(["back", "save"])
-        return rows
-
-    def _avm_move_focus(self, dx: int, dy: int) -> None:
-        if self.avm_focus == "close":
-            if dy > 0:
-                self.avm_focus = "canvas"
-            elif dx > 0:
-                self.avm_focus = "shape_0"
-            return
-        if self.avm_focus == "canvas":
-            if dy < 0:
-                self.avm_focus = "close"
-            elif dx > 0:
-                self.avm_focus = "shape_0"
-            return
-
-        grid = self._avm_nav_grid()
-        cur_r, cur_c = 0, 0
-        for r, row in enumerate(grid):
-            if self.avm_focus in row:
-                cur_r, cur_c = r, row.index(self.avm_focus)
-                break
-        if dx != 0:
-            nc = cur_c + dx
-            if nc < 0:
-                self.avm_focus = "canvas"
-            elif nc >= len(grid[cur_r]):
-                self.avm_focus = grid[cur_r][-1]
-            else:
-                self.avm_focus = grid[cur_r][nc]
-        elif dy != 0:
-            nr = cur_r + dy
-            if nr < 0:
-                self.avm_focus = "close"
-            elif nr >= len(grid):
-                self.avm_focus = grid[-1][min(cur_c, len(grid[-1]) - 1)]
-            else:
-                ratio = cur_c / max(1, len(grid[cur_r]) - 1) if len(grid[cur_r]) > 1 else 0.0
-                nc = int(round(ratio * max(0, len(grid[nr]) - 1)))
-                self.avm_focus = grid[nr][max(0, min(len(grid[nr]) - 1, nc))]
+        self.scene = "AVATAR"
+        self.btn_avatar_close = AnimatedButton(self.assets.img("Close.png"), 20, 14)
 
     def update_avatar_maker(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
-        if self.avm_notice_t > 0:
-            self.avm_notice_t -= dt
-        self.btn_avm_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.avm_focus == "close"))
-        R = self._avm_rects()
-        cr = R["canvas"]
-        cur = self.avm_layers[self.avm_sel] if (self.avm_layers and 0 <= self.avm_sel < len(self.avm_layers)) else None
-
+        self.btn_avatar_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device()))
         for ev in events:
-            if self.btn_avm_close.handle_event(ev, mouse_pos):
-                self._avm_exit()
+            if self.btn_avatar_close.handle_event(ev, mouse_pos):
+                self.enter_settings()
                 return
-            if ev.type == pygame.KEYDOWN:
-                if ev.key == pygame.K_ESCAPE:
-                    if self.avm_canvas_active:
-                        self.avm_canvas_active = False
-                    else:
-                        self._avm_exit()
-                    return
-                elif ev.key == pygame.K_s and (pygame.key.get_mods() & pygame.KMOD_CTRL):
-                    self._avm_save_avatar()
-                    return
-                elif cur is not None:
-                    step = 0.02 if not (pygame.key.get_mods() & pygame.KMOD_SHIFT) else 0.05
-                    if ev.key == pygame.K_LEFT:
-                        cur["x"] = max(0.0, cur["x"] - step)
-                    elif ev.key == pygame.K_RIGHT:
-                        cur["x"] = min(1.0, cur["x"] + step)
-                    elif ev.key == pygame.K_UP:
-                        cur["y"] = max(0.0, cur["y"] - step)
-                    elif ev.key == pygame.K_DOWN:
-                        cur["y"] = min(1.0, cur["y"] + step)
-                    elif ev.key in (pygame.K_EQUALS, pygame.K_PLUS, pygame.K_e):
-                        cur["size"] = min(1.6, cur["size"] + 0.06)
-                    elif ev.key in (pygame.K_MINUS, pygame.K_q):
-                        cur["size"] = max(0.06, cur["size"] - 0.06)
-                    elif ev.key == pygame.K_r:
-                        cur["angle"] = (cur["angle"] + 15.0) % 360.0
-                    elif ev.key == pygame.K_t:
-                        cur["angle"] = (cur["angle"] - 15.0) % 360.0
-                    elif ev.key == pygame.K_DELETE and len(self.avm_layers) > 0:
-                        self.avm_layers.pop(self.avm_sel)
-                        self.avm_sel = max(0, min(self.avm_sel, len(self.avm_layers) - 1))
-                        self.play_sfx("prev")
-            elif ev.type == pygame.MOUSEWHEEL and cur is not None:
-                cur["size"] = max(0.06, min(1.6, cur["size"] + ev.y * 0.05))
-            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-                self.avm_dragging = False
-                self.avm_brush_down = False
-                self.avm_brush_last = None
-            elif ev.type == pygame.MOUSEMOTION and self.avm_brush_down and cr.collidepoint(mouse_pos):
-                bx = max(0, min(self.avm_canvas_size - 1, int((mouse_pos[0] - cr.x) * self.avm_canvas_size / max(1, cr.w))))
-                by = max(0, min(self.avm_canvas_size - 1, int((mouse_pos[1] - cr.y) * self.avm_canvas_size / max(1, cr.h))))
-                self._avm_paint_at(bx, by, self.avm_brush_last)
-                self.avm_brush_last = (bx, by)
-            elif ev.type == pygame.MOUSEMOTION and self.avm_dragging and cur is not None:
-                nx = (mouse_pos[0] - cr.x) / max(1, cr.w) + self.avm_drag_off[0]
-                ny = (mouse_pos[1] - cr.y) / max(1, cr.h) + self.avm_drag_off[1]
-                cur["x"] = max(0.0, min(1.0, nx))
-                cur["y"] = max(0.0, min(1.0, ny))
-            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                self.avm_canvas_active = False
-                if cr.collidepoint(mouse_pos):
-                    self.avm_focus = "canvas"
-                    if self.avm_paint_target == "brush":
-                        bx = max(0, min(self.avm_canvas_size - 1, int((mouse_pos[0] - cr.x) * self.avm_canvas_size / max(1, cr.w))))
-                        by = max(0, min(self.avm_canvas_size - 1, int((mouse_pos[1] - cr.y) * self.avm_canvas_size / max(1, cr.h))))
-                        self._avm_paint_at(bx, by, None)
-                        self.avm_brush_down = True
-                        self.avm_brush_last = (bx, by)
-                        return
-                    elif cur is not None:
-                        nx = (mouse_pos[0] - cr.x) / max(1, cr.w)
-                        ny = (mouse_pos[1] - cr.y) / max(1, cr.h)
-                        self.avm_drag_off = (cur["x"] - nx, cur["y"] - ny)
-                        self.avm_dragging = True
-                        return
-                for key_name in ("back", "save", "mode_layer", "mode_bg", "mode_brush", "clear", "thick_m", "thick_p"):
-                    if R[key_name].collidepoint(mouse_pos):
-                        self.avm_focus = key_name
-                        self._avm_activate_focus(key_name)
-                        return
-                for i, sr in enumerate(R["shapes"]):
-                    if sr.collidepoint(mouse_pos):
-                        self.avm_focus = f"shape_{i}"
-                        self._avm_activate_focus(self.avm_focus)
-                        return
-                for i, rr in enumerate(R["row1"]):
-                    if rr.collidepoint(mouse_pos):
-                        self.avm_focus = f"r1_{i}"
-                        self._avm_activate_focus(self.avm_focus)
-                        return
-                for i, rr in enumerate(R["row2"]):
-                    if rr.collidepoint(mouse_pos):
-                        self.avm_focus = f"r2_{i}"
-                        self._avm_activate_focus(self.avm_focus)
-                        return
-                for i, swr in enumerate(R["swatches"]):
-                    if swr.collidepoint(mouse_pos):
-                        self.avm_focus = f"sw_{i}"
-                        self._avm_activate_focus(self.avm_focus)
-                        return
-
-        # Full controller handling
-        acts = self.ctrl_actions
-        if "y" in acts:
-            self.avm_canvas_active = not self.avm_canvas_active
-            if self.avm_canvas_active:
-                self.avm_focus = "canvas"
-            self.play_sfx("select")
-            return
-        if "x" in acts and len(self.avm_layers) > 0:
-            self.avm_layers.pop(self.avm_sel)
-            self.avm_sel = max(0, min(self.avm_sel, len(self.avm_layers) - 1))
-            self.play_sfx("prev")
-            return
-
-        if self.avm_canvas_active:
-            if "back" in acts:
-                self.avm_canvas_active = False
-                self.play_sfx("prev")
+            if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN):
+                self.enter_settings()
                 return
-            if self.avm_paint_target == "brush":
-                step_px = max(1, AVATAR_BRUSH_PX)
-                if "dpad_left" in acts:
-                    self.avm_brush_cursor[0] = max(0, self.avm_brush_cursor[0] - step_px)
-                if "dpad_right" in acts:
-                    self.avm_brush_cursor[0] = min(self.avm_canvas_size - 1, self.avm_brush_cursor[0] + step_px)
-                if "dpad_up" in acts:
-                    self.avm_brush_cursor[1] = max(0, self.avm_brush_cursor[1] - step_px)
-                if "dpad_down" in acts:
-                    self.avm_brush_cursor[1] = min(self.avm_canvas_size - 1, self.avm_brush_cursor[1] + step_px)
-                if "confirm" in acts:
-                    self._avm_paint_at(self.avm_brush_cursor[0], self.avm_brush_cursor[1], None)
-                    self.play_sfx("select")
-            elif cur is not None:
-                if "dpad_left" in acts:
-                    cur["x"] = max(0.0, cur["x"] - 0.03)
-                if "dpad_right" in acts:
-                    cur["x"] = min(1.0, cur["x"] + 0.03)
-                if "dpad_up" in acts:
-                    cur["y"] = max(0.0, cur["y"] - 0.03)
-                if "dpad_down" in acts:
-                    cur["y"] = min(1.0, cur["y"] + 0.03)
-                if "confirm" in acts:
-                    self.avm_canvas_active = False
-                    self.play_sfx("press")
-        else:
-            if "back" in acts:
-                if self.avm_focus == "close":
-                    self._avm_exit()
-                else:
-                    self.avm_focus = "close"
-                return
-            if "dpad_left" in acts:
-                self._avm_move_focus(-1, 0)
-            elif "dpad_right" in acts:
-                self._avm_move_focus(1, 0)
-            elif "dpad_up" in acts:
-                self._avm_move_focus(0, -1)
-            elif "dpad_down" in acts:
-                self._avm_move_focus(0, 1)
-            elif "confirm" in acts:
-                self._avm_activate_focus(self.avm_focus)
+        if "back" in self.ctrl_actions or "confirm" in self.ctrl_actions:
+            self.enter_settings()
 
     def draw_avatar_maker(self, surf: pygame.Surface) -> None:
-        bg_col, card_col, sel_col, brd_col = self._theme_colors()
-        surf.fill(bg_col)
-        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 28)
-        b_font = self.assets.font("Roboto-Regular.ttf", 18)
-        s_font = self.assets.font("Roboto-Regular.ttf", 14)
-        ctrl_on = bool(self.ctrl.active_device())
-
-        def _foc_brd(key: str, default_col, default_w: int = 1):
-            if ctrl_on and self.avm_focus == key:
-                return (255, 225, 100), 2 if 0 else 3
-            return default_col, default_w
-
-        self._blit_text_centered(surf, h_font.render("Avatar Maker", True, (255, 255, 255)), (NATIVE_W // 2, 40))
-        max_l = 256
-        sub = f"StationX {self.avm_canvas_size}x{self.avm_canvas_size}  |  Layers: {len(self.avm_layers)}/{max_l}"
-        if self.avm_layers:
-            sub += f"  |  #{self.avm_sel + 1} {self.avm_layers[self.avm_sel]['shape'].title()}"
-        if self.avm_canvas_active:
-            sub += "  |  [CANVAS MODE]"
-        self._blit_text_centered(surf, s_font.render(sub, True, (190, 212, 240)), (NATIVE_W // 2, 76))
-
-        R = self._avm_rects()
-        cr = R["canvas"]
-        exact = self._avm_render_surface(self.avm_canvas_size)
-        disp_surf = pygame.transform.scale(exact, (cr.w, cr.h))
-        surf.blit(disp_surf, cr.topleft)
-        c_col, c_w = ((120, 245, 175), 3) if self.avm_canvas_active else _foc_brd("canvas", (200, 220, 250), 2)
-        pygame.draw.rect(surf, (255, 225, 100) if self.avm_dragging else c_col, cr.inflate(4, 4), c_w, border_radius=4)
-
-        if self.avm_paint_target == "brush" and (self.avm_canvas_active or (ctrl_on and self.avm_focus == "canvas")):
-            lx = int(cr.x + (self.avm_brush_cursor[0] + 0.5) * cr.w / self.avm_canvas_size)
-            ly = int(cr.y + (self.avm_brush_cursor[1] + 0.5) * cr.h / self.avm_canvas_size)
-            pygame.draw.circle(surf, (255, 225, 100), (lx, ly), 5, 1)
-        elif self.avm_layers and 0 <= self.avm_sel < len(self.avm_layers):
-            cur = self.avm_layers[self.avm_sel]
-            lx = int(cr.x + cur["x"] * cr.w)
-            ly = int(cr.y + cur["y"] * cr.h)
-            pygame.draw.line(surf, (255, 225, 100), (lx - 7, ly), (lx + 7, ly), 1)
-            pygame.draw.line(surf, (255, 225, 100), (lx, ly - 7), (lx, ly + 7), 1)
-
-        px = 532
-        surf.blit(s_font.render("Add Primitive / Line:", True, (200, 215, 238)), (px, 118))
-        for i, sr in enumerate(R["shapes"]):
-            sh = self._AVM_SHAPES[i]
-            sc, sw_ = _foc_brd(f"shape_{i}", brd_col, 1)
-            pygame.draw.rect(surf, card_col, sr, border_radius=10)
-            pygame.draw.rect(surf, sc, sr, sw_, border_radius=10)
-            icx, icy = sr.centerx, sr.centery
-            ir = 11
-            ic_col = (245, 248, 255)
-            if sh == "square":
-                pygame.draw.rect(surf, ic_col, (icx - ir, icy - ir, ir * 2, ir * 2), border_radius=1)
-            elif sh == "circle":
-                pygame.draw.circle(surf, ic_col, (icx, icy), ir)
-            elif sh == "triangle":
-                pygame.draw.polygon(surf, ic_col, [(icx, icy - ir), (icx + ir, icy + ir - 1), (icx - ir, icy + ir - 1)])
-            elif sh == "diamond":
-                pygame.draw.polygon(surf, ic_col, [(icx, icy - ir), (icx + ir, icy), (icx, icy + ir), (icx - ir, icy)])
-            elif sh == "star":
-                import math as _m
-                spts = [(int(round(icx + _m.cos(-_m.pi / 2 + _k * (_m.pi / 5)) * (ir if _k % 2 == 0 else ir * 0.44))),
-                         int(round(icy + _m.sin(-_m.pi / 2 + _k * (_m.pi / 5)) * (ir if _k % 2 == 0 else ir * 0.44)))) for _k in range(10)]
-                pygame.draw.polygon(surf, ic_col, spts)
-            elif sh == "ring":
-                pygame.draw.circle(surf, ic_col, (icx, icy), ir, 3)
-            elif sh == "line":
-                pygame.draw.line(surf, ic_col, (icx - ir, icy + ir - 2), (icx + ir, icy - ir + 2), 3)
-
-        for i, (rr, lbl) in enumerate(zip(R["row1"], ("Size -", "Size +", "Rot -", "Rot +"))):
-            sc, sw_ = _foc_brd(f"r1_{i}", brd_col, 1)
-            pygame.draw.rect(surf, card_col, rr, border_radius=10)
-            pygame.draw.rect(surf, sc, rr, sw_, border_radius=10)
-            _ls = s_font.render(lbl, True, (240, 246, 255))
-            surf.blit(_ls, _ls.get_rect(center=(rr.centerx, rr.centery + 1)))
-
-        for i, (rr, lbl) in enumerate(zip(R["row2"], ("Prev", "Next", "Up", "Down"))):
-            sc, sw_ = _foc_brd(f"r2_{i}", brd_col, 1)
-            pygame.draw.rect(surf, card_col, rr, border_radius=10)
-            pygame.draw.rect(surf, sc, rr, sw_, border_radius=10)
-            _ls = s_font.render(lbl, True, (240, 246, 255))
-            surf.blit(_ls, _ls.get_rect(center=(rr.centerx, rr.centery + 1)))
-
-        for target_key, mr, mlabel in (
-            ("mode_layer", R["mode_layer"], "Layer Color"),
-            ("mode_bg", R["mode_bg"], "Background"),
-            ("mode_brush", R["mode_brush"], "Brush 2px"),
-        ):
-            is_act = (self.avm_paint_target == target_key.split("_")[1])
-            sc, sw_ = _foc_brd(target_key, (130, 225, 255) if is_act else brd_col, 2 if is_act else 1)
-            pygame.draw.rect(surf, sel_col if is_act else card_col, mr, border_radius=10)
-            pygame.draw.rect(surf, sc, mr, sw_, border_radius=10)
-            _ls = s_font.render(mlabel, True, (255, 255, 255))
-            surf.blit(_ls, _ls.get_rect(center=(mr.centerx, mr.centery + 1)))
-
-        active_col = (
-            tuple(self.avm_bg_color) if self.avm_paint_target == "bg"
-            else tuple(self.avm_brush_color) if self.avm_paint_target == "brush"
-            else (tuple(self.avm_layers[self.avm_sel]["color"]) if self.avm_layers else (255, 255, 255))
-        )
-        for i, swr in enumerate(R["swatches"]):
-            col = self._AVM_COLORS[i]
-            pygame.draw.rect(surf, col, swr, border_radius=4)
-            is_c = (col == active_col)
-            sc, sw_ = _foc_brd(f"sw_{i}", (255, 255, 255) if is_c else (90, 105, 130), 2 if is_c else 1)
-            pygame.draw.rect(surf, sc, swr, sw_, border_radius=4)
-
-        for key_name, mr, mlabel in (("thick_m", R["thick_m"], "W-"), ("thick_p", R["thick_p"], "W+"), ("clear", R["clear"], "Clear")):
-            bg_m = (108, 42, 46) if mlabel == "Clear" else card_col
-            sc, sw_ = _foc_brd(key_name, brd_col, 1)
-            pygame.draw.rect(surf, bg_m, mr, border_radius=6)
-            pygame.draw.rect(surf, sc, mr, sw_, border_radius=6)
-            _ls = s_font.render(mlabel, True, (255, 255, 255))
-            surf.blit(_ls, _ls.get_rect(center=(mr.centerx, mr.centery + 1)))
-
-        sc_b, sw_b = _foc_brd("back", (110, 130, 165), 2)
-        pygame.draw.rect(surf, (46, 52, 68), R["back"], border_radius=10)
-        pygame.draw.rect(surf, sc_b, R["back"], sw_b, border_radius=10)
-        _bs = b_font.render("Back", True, (255, 255, 255))
-        surf.blit(_bs, _bs.get_rect(center=(R["back"].centerx, R["back"].centery + 1)))
-
-        sc_s, sw_s = _foc_brd("save", (130, 245, 175), 2)
-        pygame.draw.rect(surf, (48, 128, 86), R["save"], border_radius=10)
-        pygame.draw.rect(surf, sc_s, R["save"], sw_s, border_radius=10)
-        _ss = b_font.render("Save Avatar", True, (255, 255, 255))
-        surf.blit(_ss, _ss.get_rect(center=(R["save"].centerx, R["save"].centery + 1)))
-
-        if self.avm_notice_t > 0 and self.avm_notice:
-            self._blit_text_centered(surf, s_font.render(self.avm_notice, True, (130, 245, 175)), (cr.centerx, cr.bottom + 24))
-
-        hint = "D-pad/Stick: Nav  |  A: Select/Paint  |  Y: Canvas  |  X: Del  |  B: Back"
-        self._blit_text_centered(surf, s_font.render(hint, True, (155, 175, 205)), (NATIVE_W // 2, 684))
-        self.btn_avm_close.draw(surf)
-        if ctrl_on and self.avm_focus == "close":
-            pygame.draw.rect(surf, (255, 225, 100), self.btn_avm_close.rect.inflate(6, 6), 3, border_radius=10)
-
+        self._draw_theme_bg(surf)
+        h_font = self.assets.font("FOT-KokinEdo Std EB.otf", 34)
+        b_font = self.assets.font("Roboto-Regular.ttf", 21)
+        self._blit_text_centered(surf, h_font.render("Avatar Maker", True, (255, 255, 255)), (NATIVE_W // 2, 280))
+        self._blit_text_centered(surf, b_font.render("Custom avatar maker coming back in the next update.", True, (210, 224, 245)), (NATIVE_W // 2, 340))
+        self._blit_text_centered(surf, b_font.render("Press Esc / B / Close to return.", True, (165, 185, 215)), (NATIVE_W // 2, 382))
+        self.btn_avatar_close.draw(surf)
 
     # -----------------------------------------------------------------------
     # SYSTEM UPDATES Submenu (Full-storage scanner + GitHub Repo auto-extract)
@@ -8145,7 +8087,7 @@ class StationXApp:
                     try:
                         raw_base = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main"
                         _cb = int(time.time())
-                        req = urllib.request.Request(f"{raw_base}/version.json?_t={_cb}", headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater", "Cache-Control": "no-cache", "Pragma": "no-cache"})
+                        req = urllib.request.Request(f"https://github.com/{GITHUB_REPO}/raw/main/version.json?_t={_cb}", headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             m = json.loads(resp.read().decode("utf-8"))
                         entry = m.get(SYSTEM_KEY, {}) if isinstance(m, dict) else {}
@@ -8177,19 +8119,33 @@ class StationXApp:
                     return
 
                 self.upd_sub_status = f"Downloading v{info.get('version', APP_VERSION)} for verification..."
-                _dl_fetch = dl_url + (("&" if "?" in dl_url else "?") + f"_t={int(time.time())}") if "raw.githubusercontent.com" in dl_url else dl_url
-                req = urllib.request.Request(_dl_fetch, headers={"User-Agent": f"StationX-Updater/{APP_VERSION}", "Cache-Control": "no-cache", "Pragma": "no-cache"})
-                with urllib.request.urlopen(req, timeout=25) as resp:
-                    raw = resp.read()
-                stage_dir = Path(tempfile.mkdtemp(prefix="xinit_upd_"))
-                dl_path = stage_dir / UPDATE_ZIP_NAME
-                dl_path.write_bytes(raw)
-                cand = self._verify_update_zip(
-                    dl_path,
-                    source_label=str(info.get("source") or "Online"),
-                    expected_version=str(info.get("version") or ""),
-                    expected_sha=str(info.get("sha256") or ""),
-                )
+                _cb = int(time.time())
+                _try_urls = [dl_url + (("&" if "?" in dl_url else "?") + f"_t={_cb}")]
+                if "raw.githubusercontent.com/" in dl_url and "/main/" in dl_url:
+                    _gh_part = dl_url.split("raw.githubusercontent.com/", 1)[1]
+                    _repo_p, _rest_p = _gh_part.split("/main/", 1)
+                    _try_urls.insert(0, f"https://github.com/{_repo_p}/raw/main/{_rest_p}?_t={_cb}")
+                cand = None
+                last_err = ""
+                for _u in _try_urls:
+                    try:
+                        req = urllib.request.Request(_u, headers={"User-Agent": f"StationX-Updater/{APP_VERSION}", "Cache-Control": "no-cache", "Pragma": "no-cache"})
+                        with urllib.request.urlopen(req, timeout=35) as resp:
+                            raw = resp.read()
+                        stage_dir = Path(tempfile.mkdtemp(prefix="xinit_upd_"))
+                        dl_path = stage_dir / UPDATE_ZIP_NAME
+                        dl_path.write_bytes(raw)
+                        cand = self._verify_update_zip(
+                            dl_path,
+                            source_label=str(info.get("source") or "Online"),
+                            expected_version=str(info.get("version") or ""),
+                            expected_sha=str(info.get("sha256") or ""),
+                        )
+                        if cand:
+                            break
+                        last_err = "SHA/version mismatch (GitHub CDN still syncing)"
+                    except Exception as _e:
+                        last_err = str(_e)[:40]
                 self.upd_scanning = False
                 self.upd_scan_current = ""
                 if cand:
@@ -8200,7 +8156,7 @@ class StationXApp:
                     self.upd_list_idx = 0
                     self.upd_sub_status = f"Online update v{cand['version']} downloaded and verified!"
                 else:
-                    self.upd_sub_status = "Online package failed integrity verification."
+                    self.upd_sub_status = f"Verify failed: {last_err or 'integrity mismatch'}"
             except Exception as exc:
                 if self.upd_scan_gen == my_gen:
                     self.upd_scanning = False
@@ -8653,7 +8609,7 @@ class StationXApp:
                         raw_base = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main"
                         _cb = int(time.time())
                         req = urllib.request.Request(
-                            f"{raw_base}/version.json?_t={_cb}",
+                            f"https://github.com/{GITHUB_REPO}/raw/main/version.json?_t={_cb}",
                             headers={"User-Agent": f"{APP_VERSION}-{SYSTEM_KEY}-Updater", "Cache-Control": "no-cache", "Pragma": "no-cache"},
                         )
                         with urllib.request.urlopen(req, timeout=8) as resp:
@@ -8699,13 +8655,11 @@ class StationXApp:
                 remote_ver = str(info.get("version") or APP_VERSION)
                 remote_sha = str(info.get("sha256") or "")
                 if not self._is_newer_ver(remote_ver, APP_VERSION):
-                    if _try_local_fallback():
-                        return
                     self.upd_status = "Up to date - skipping updater..."
                     self.upd_detail = f"Version v{APP_VERSION}"
                     self.upd_progress = 1.0
                     self.upd_done = True
-                    self.upd_done_timer = 0.7
+                    self.upd_done_timer = 0.05
                     return
                 state = load_json(UPDATE_STATE_FILE, {})
                 if (
@@ -8933,6 +8887,31 @@ class StationXApp:
                 if self.ctrl_actions & {"dpad_up", "dpad_down", "dpad_left", "dpad_right"}:
                     self.play_sfx("select")
 
+            _raw_dt = dt / (1.8 if self.sys_settings.get("fast_anim") else 1.0)
+            _had_input = any(self._is_user_input_event(_ev) for _ev in events) or bool(self.ctrl_actions)
+            if _had_input:
+                self._inactivity_sec = 0.0
+                if getattr(self, "_is_sleeping", False):
+                    self._is_sleeping = False
+                    self._send_heartbeat("online")
+                    self._draw_sleep_screen(self.canvas)
+                    events = []
+                    self.ctrl_actions = set()
+            elif getattr(self, "_is_sleeping", False):
+                pass
+            else:
+                _sm = int(self.sys_settings.get("auto_sleep_min", 0) or 0)
+                if _sm > 0 and self.scene != "UPDATER":
+                    self._inactivity_sec = getattr(self, "_inactivity_sec", 0.0) + _raw_dt
+                    if self._inactivity_sec >= _sm * 60.0:
+                        self._is_sleeping = True
+                        self._inactivity_sec = 0.0
+                        self._send_heartbeat("away")
+            if getattr(self, "_is_sleeping", False):
+                self._draw_sleep_screen(self.canvas)
+                self._present_canvas()
+                pygame.display.flip()
+                continue
             self._last_dt = dt
             self._last_mouse_pos = mouse_pos
 
@@ -8976,6 +8955,9 @@ class StationXApp:
             elif self.scene == "THEME":
                 self.update_theme(dt, events, mouse_pos)
                 self.draw_theme(self.canvas)
+            elif self.scene == "BLUETOOTH":
+                self.update_bluetooth(dt, events, mouse_pos)
+                self.draw_bluetooth(self.canvas)
 
             if self.status_timer > 0:
                 self.status_timer -= dt
@@ -8991,11 +8973,7 @@ class StationXApp:
                 fps_s = fps_f.render(f"{int(self.clock.get_fps())} FPS", True, (180, 240, 190))
                 self.canvas.blit(fps_s, (16, NATIVE_H - 32))
 
-            win_w, win_h = self.window.get_size()
-            if (win_w, win_h) != (NATIVE_W, NATIVE_H):
-                self.window.blit(pygame.transform.smoothscale(self.canvas, (win_w, win_h)), (0, 0))
-            else:
-                self.window.blit(self.canvas, (0, 0))
+            self._present_canvas()
             pygame.display.flip()
 
         if getattr(self, "active_native_save_ctx", None):
