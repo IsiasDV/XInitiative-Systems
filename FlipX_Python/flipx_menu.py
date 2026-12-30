@@ -413,7 +413,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.2.22"
+APP_VERSION = "2.2.23"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -5802,6 +5802,7 @@ class FlipXApp:
         self.shop_layout_focused = False
         self._init_shop()
         self._init_friends()
+        self.installed_games = load_json(INSTALLED_GAMES_FILE, [])
         self.storefront = load_json(STOREFRONT_FILE, [])
         self._sync_entitlements()
         self._start_itch_sync()
@@ -6284,15 +6285,14 @@ class FlipXApp:
 
     def _is_shop_item_downloaded(self, item: dict[str, Any]) -> bool:
         gid = str(item.get("id", "")).strip()
-        if gid and gid in getattr(self, "owned_game_ids", set()):
-            return True
         clean_title = re.sub(r"\s*\(\$[\d.]+\)\s*$", "", str(item.get("title", ""))).strip().lower()
         for g in getattr(self, "installed_games", []) or []:
             if not isinstance(g, dict):
                 continue
-            g_id = str(g.get("shop_id", g.get("id", ""))).strip()
+            g_id = str(g.get("id", "")).strip()
+            g_shop_id = str(g.get("shop_id", "")).strip()
             g_title = str(g.get("title", "")).strip().lower()
-            if gid and g_id == gid:
+            if gid and (g_id == gid or g_shop_id == gid):
                 return True
             if clean_title and g_title == clean_title:
                 return True
@@ -6313,16 +6313,24 @@ class FlipXApp:
     ) -> None:
         w, h = max(1, dest_rect.w), max(1, dest_rect.h)
         is_paid = int(item.get("price_cents", 0) or 0) > 0
+        is_owned = self._is_item_owned(item)
         is_done = self._is_shop_item_downloaded(item)
         if is_done:
             btn = pygame.transform.smoothscale(dled_img, (w, h)) if dled_img.get_size() != (w, h) else dled_img
             surf.blit(btn, dest_rect.topleft)
-        elif is_paid:
+        elif is_paid and not is_owned:
             btn = pygame.transform.smoothscale(buy_img, (w, h)) if buy_img.get_size() != (w, h) else buy_img
             surf.blit(btn, dest_rect.topleft)
             p_txt = self._format_price(item)
             sh = price_font.render(p_txt, True, (10, 40, 20))
             fg = price_font.render(p_txt, True, (255, 255, 255))
+            surf.blit(sh, sh.get_rect(center=(dest_rect.centerx + 1, dest_rect.centery + 1)))
+            surf.blit(fg, fg.get_rect(center=dest_rect.center))
+        elif is_paid and is_owned:
+            btn = pygame.transform.smoothscale(buy_img, (w, h)) if buy_img.get_size() != (w, h) else buy_img
+            surf.blit(btn, dest_rect.topleft)
+            sh = price_font.render("Re-dl", True, (10, 40, 20))
+            fg = price_font.render("Re-dl", True, (255, 255, 255))
             surf.blit(sh, sh.get_rect(center=(dest_rect.centerx + 1, dest_rect.centery + 1)))
             surf.blit(fg, fg.get_rect(center=dest_rect.center))
         else:

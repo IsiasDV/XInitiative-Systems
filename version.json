@@ -1,6 +1,6 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.22",
+  "version": "2.2.23",
   "flipx": {
     "version": "2.2.22",
     "filename": "FlipX_Python.zip",
@@ -15,5 +15,5 @@
     "sha256": "974a11de93620bd5c5c8542d1eec63ee50f17e54206ba3d71a84468f0f002fda",
     "size_bytes": 32116180
   },
-  "notes": "v2.2.22: Unified keyboard and controller Home focus (Arrow keys, Space, Enter, and Esc now follow the active top-bar/game/dock focus zone so Space/Enter opens Settings instead of launching the game)."
+  "notes": "v2.2.23: Fixed Shop showing deleted games as Downloaded when still owned; paid owned games now show Re-dl and open Re-download in Game Info, and free deleted games show View/Download."
 }
