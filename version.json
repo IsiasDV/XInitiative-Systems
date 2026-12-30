@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.20",
+  "version": "2.2.22",
   "flipx": {
-    "version": "2.2.20",
+    "version": "2.2.22",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "ecf75b9e3ef8f7ee9691a1ae3669ede35d6c940034c569c7dd93b54f01b959d7",
-    "size_bytes": 10918021
+    "sha256": "d02da8e5b36db0ee0ffca20b86e5eb6682bbde20c5f9e2a705776a0b46b0ccba",
+    "size_bytes": 10918015
   },
   "stationx": {
-    "version": "2.2.20",
+    "version": "2.2.22",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "479cdc5107a78c899acd19cd0ad2b446198646fbcd6ed76e023cfd516e90293b",
-    "size_bytes": 32116190
+    "sha256": "974a11de93620bd5c5c8542d1eec63ee50f17e54206ba3d71a84468f0f002fda",
+    "size_bytes": 32116180
   },
-  "notes": "v2.2.20: FlipX now frames Windows native .exe games (including riseoflyric.exe) into the exact centered full-height 4:3 pillarbox bounds with borderless window styling and FLIPX_WIDTH/HEIGHT/WINDOWED env vars."
+  "notes": "v2.2.22: Unified keyboard and controller Home focus (Arrow keys, Space, Enter, and Esc now follow the active top-bar/game/dock focus zone so Space/Enter opens Settings instead of launching the game)."
 }

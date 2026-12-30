@@ -341,7 +341,7 @@ ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.20"
+APP_VERSION = "2.2.22"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3541,10 +3541,11 @@ class StationXApp:
                         )
                         self.set_status(f"Launching Rise of Lyric (File {sel_slot})...", 4.0)
                     except OSError as exc:
-                        self.set_status(f"Failed to launch riseoflyric.exe: {exc}", 4.5)
+                        self.set_status(f"Failed to launch riseoflyric.exe ({exc}); opening web version.", 4.0)
+                    else:
+                        return
                 else:
-                    self.set_status("Drop riseoflyric.exe into games/rise-of-lyric/ to launch.", 5.0)
-                return
+                    self.set_status("No riseoflyric.exe found — opening web version.", 3.5)
             if getattr(self, "_rol_skip_once", False):
                 self._rol_skip_once = False
             else:
@@ -3897,7 +3898,7 @@ class StationXApp:
         self.btn_home_power.y = self.home_power_y.value()
         self.btn_home_friends.y = self.home_debug_y.value()
         self.btn_home_shop.y = self.home_debug_y.value()
-        has_ctrl_top = bool(self.ctrl.active_device() and self.home_focus_zone == "top")
+        has_ctrl_top = (self.home_focus_zone == "top")
         self.btn_home_account.update(dt, mouse_pos, ctrl_hover=(has_ctrl_top and self.top_focus_idx == 0))
         self.btn_home_settings.update(dt, mouse_pos, ctrl_hover=(has_ctrl_top and self.top_focus_idx == 1))
         self.btn_home_friends.update(dt, mouse_pos, ctrl_hover=(has_ctrl_top and self.top_focus_idx == 2))
@@ -3929,6 +3930,7 @@ class StationXApp:
                     self.launched_proc = None
 
         count = len(self.installed_games)
+        kb_acts: set[str] = set()
         for ev in events:
             if self.btn_home_account.handle_event(ev, mouse_pos):
                 self.enter_account()
@@ -3962,32 +3964,18 @@ class StationXApp:
                 elif ev.key == pygame.K_l:
                     self._cycle_home_layout()
                     return
-                elif ev.key in (pygame.K_UP, pygame.K_DOWN):
-                    hlay = self._home_layout()
-                    if hlay == "horizontal" or count == 0:
-                        self.dock_expanded = not self.dock_expanded
-                    elif hlay == "grid":
-                        step = 4 if ev.key == pygame.K_DOWN else -4
-                        nxt = self.home_selected_idx + step
-                        if 0 <= nxt < count:
-                            self.home_selected_idx = nxt
-                        else:
-                            self.dock_expanded = not self.dock_expanded
-                    else:
-                        step = 1 if ev.key == pygame.K_DOWN else -1
-                        nxt = self.home_selected_idx + step
-                        if 0 <= nxt < count:
-                            self.home_selected_idx = nxt
-                        else:
-                            self.dock_expanded = not self.dock_expanded
-                elif count > 0:
-                    if ev.key == pygame.K_RIGHT:
-                        self.home_selected_idx = (self.home_selected_idx + 1) % count
-                    elif ev.key == pygame.K_LEFT:
-                        self.home_selected_idx = (self.home_selected_idx - 1) % count
-                    elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                        self._launch_game(self.installed_games[self.home_selected_idx])
-                        return
+                elif ev.key == pygame.K_UP:
+                    kb_acts.add("dpad_up")
+                elif ev.key == pygame.K_DOWN:
+                    kb_acts.add("dpad_down")
+                elif ev.key == pygame.K_LEFT:
+                    kb_acts.add("dpad_left")
+                elif ev.key == pygame.K_RIGHT:
+                    kb_acts.add("dpad_right")
+                elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    kb_acts.add("confirm")
+                elif ev.key in (pygame.K_ESCAPE, pygame.K_BACKSPACE):
+                    kb_acts.add("back")
 
             if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 dock_top = int(NATIVE_H - 46 - self.dock_anim * 154)
@@ -4075,6 +4063,9 @@ class StationXApp:
         if "dock_toggle" in acts:
             self.dock_expanded = not self.dock_expanded
             self.home_focus_zone = "dock" if self.dock_expanded else "games"
+
+        if kb_acts:
+            acts = set(acts) | kb_acts
 
         if self.dock_expanded or self.home_focus_zone == "dock":
             if "back" in acts:
