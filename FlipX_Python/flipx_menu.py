@@ -414,7 +414,7 @@ SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2
 MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://shop.xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.2.26"
+APP_VERSION = "2.2.28"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -2171,61 +2171,181 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
     if _shop_alt not in _primary_hubs:
         _primary_hubs.append(_shop_alt)
 
+    def _log_shop_sync(msg: str) -> None:
+        try:
+            _ld = BASE_DIR / "logs"
+            _ld.mkdir(parents=True, exist_ok=True)
+            with (_ld / "shop_sync.log").open("a", encoding="utf-8") as _fh:
+                _fh.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+        except Exception:
+            pass
+
+    def _abs_hub_url(h_base: str, raw_u: Any) -> str:
+        s = str(raw_u or "").strip()
+        if not s:
+            return ""
+        if s.startswith(("http://", "https://")):
+            return s
+        if s.startswith("//"):
+            return "https:" + s
+        if s.startswith("/"):
+            return f"{h_base}{s}"
+        return f"{h_base}/{s}"
+
+    def _extract_games_list(cj: Any) -> list[dict[str, Any]]:
+        if isinstance(cj, list):
+            return [x for x in cj if isinstance(x, dict)]
+        if isinstance(cj, dict):
+            for _k in ("games", "listings", "items", "catalog", "apps", "products", "data", "results"):
+                v = cj.get(_k)
+                if isinstance(v, list):
+                    return [x for x in v if isinstance(x, dict)]
+            # Dict mapping id -> game object
+            vals = [v for v in cj.values() if isinstance(v, dict) and (v.get("title") or v.get("name") or v.get("url") or v.get("archive_url") or v.get("download_url"))]
+            if vals:
+                return vals
+        return []
+
+    def _add_catalog_entries(h_base: str, games_list: list[dict[str, Any]]) -> int:
+        added = 0
+        for g_sub in games_list:
+            if not isinstance(g_sub, dict):
+                continue
+            sub_title = str(g_sub.get("title") or g_sub.get("name") or "").strip()
+            sub_id = str(g_sub.get("id") or g_sub.get("slug") or "").strip() or _slugify(sub_title or "game")
+            if not sub_title:
+                sub_title = sub_id.replace("-", " ").replace("_", " ").title()
+            if sub_id.lower() in {x.lower() for x in seen_cat_ids}:
+                continue
+            _raw_url = _abs_hub_url(h_base, g_sub.get("url") or g_sub.get("playUrl") or g_sub.get("play_url") or g_sub.get("page_url") or g_sub.get("link") or g_sub.get("href"))
+            _raw_arch = _abs_hub_url(h_base, g_sub.get("archive_url") or g_sub.get("download_url") or g_sub.get("downloadUrl") or g_sub.get("zip_url") or g_sub.get("file"))
+            if not _raw_url and not _raw_arch:
+                continue
+            if not _raw_url and _raw_arch:
+                _raw_url = _raw_arch
+            seen_cat_ids.add(sub_id)
+            _raw_thumb = _abs_hub_url(h_base, g_sub.get("thumb") or g_sub.get("thumbnail") or g_sub.get("image") or g_sub.get("cover") or g_sub.get("icon"))
+            _raw_logo = _abs_hub_url(h_base, g_sub.get("logo"))
+            _price_raw = g_sub.get("price_cents", 0)
+            try:
+                _price_cents = int(_price_raw or 0)
+            except Exception:
+                _price_cents = 0
+            registry.append({
+                "id": sub_id,
+                "title": sub_title,
+                "hub_url": str(g_sub.get("hub_url", h_base)).strip().rstrip("/"),
+                "url": _raw_url,
+                "archive_url": _raw_arch,
+                "entry_script": str(g_sub.get("entry_script", "")).strip(),
+                "description": str(g_sub.get("description") or g_sub.get("tagline") or g_sub.get("summary") or "").strip(),
+                "status": str(g_sub.get("status", "Live")).strip(),
+                "is_web": bool(g_sub.get("is_web", not _raw_arch)),
+                "supports_save_sync": bool(g_sub.get("supports_save_sync", True)),
+                "supports_friends_bridge": bool(g_sub.get("supports_friends_bridge", True)),
+                "meta": list(g_sub.get("meta", [])) if isinstance(g_sub.get("meta"), list) else [],
+                "source": str(g_sub.get("source", "hub")).strip(),
+                "price_cents": _price_cents,
+                "currency": str(g_sub.get("currency", "USD")).strip().upper(),
+                "thumb": _raw_thumb,
+                "logo": _raw_logo,
+                "version": str(g_sub.get("version", "")).strip(),
+                "screenshots": list(g_sub.get("screenshots", [])) if isinstance(g_sub.get("screenshots"), list) else [],
+            })
+            added += 1
+        return added
+
+    def _scrape_html_catalog(h_base: str, html_txt: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        # 1) Embedded JSON script tags
+        for m_js in re.finditer(r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', html_txt, re.I | re.S):
+            try:
+                gl = _extract_games_list(json.loads(m_js.group(1).strip()))
+                if gl:
+                    return gl
+            except Exception:
+                pass
+        # 2) Game / download anchor tags
+        _skip_labels = {"home", "shop", "store", "login", "sign in", "signup", "register", "account", "cart", "checkout", "about", "contact", "faq", "help", "settings", "privacy", "terms", "back", "download"}
+        seen_href: set[str] = set()
+        for m_a in re.finditer(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', html_txt, re.I | re.S):
+            href = m_a.group(1).strip()
+            if not href or href.startswith(("#", "javascript:", "mailto:")):
+                continue
+            low_h = href.lower()
+            is_dl = any(ext in low_h for ext in (".zip", ".tar.gz", ".tgz", ".exe", ".7z"))
+            is_game_link = is_dl or any(seg in low_h for seg in ("/game", "/games/", "/play/", "/download/", "/downloads/", "/app/", ".itch.io/"))
+            if not is_game_link:
+                continue
+            abs_h = _abs_hub_url(h_base, href)
+            if abs_h in seen_href:
+                continue
+            seen_href.add(abs_h)
+            inner = re.sub(r"<[^>]+>", " ", m_a.group(2))
+            label = re.sub(r"\s+", " ", inner).strip()
+            if not label or label.lower() in _skip_labels or len(label) < 2:
+                stem = href.rstrip("/").split("/")[-1]
+                for ext in (".tar.gz", ".tgz", ".zip", ".exe", ".7z"):
+                    if stem.lower().endswith(ext):
+                        stem = stem[:-len(ext)]
+                label = stem.replace("-", " ").replace("_", " ").strip()
+            if not label or label.lower() in _skip_labels:
+                continue
+            out.append({
+                "id": _slugify(label),
+                "title": label,
+                "url": "" if is_dl else abs_h,
+                "archive_url": abs_h if is_dl else "",
+                "is_web": not is_dl,
+                "description": f"Hosted on {h_base}",
+                "status": "Available",
+            })
+        return out
+
     def _pull_catalog_from_hub(h_base: str) -> bool:
         h_base = h_base.strip().rstrip("/")
         if not h_base:
             return False
-        for _ep in ("/catalog.json", "/api/shop/catalog"):
+        _eps = (
+            "/catalog.json",
+            "/api/shop/catalog",
+            "/api/store/catalog",
+            "/api/games",
+            "/api/store/games",
+            "/api/catalog",
+            "/api/listings",
+            "/games.json",
+            "/store.json",
+            "/shop.json",
+            "/listings.json",
+        )
+        for _ep in _eps:
             try:
                 raw_cat = _http_get(f"{h_base}{_ep}", timeout=4)
-                cj = json.loads(raw_cat.decode("utf-8", errors="replace"))
-                games_list = cj.get("games") if isinstance(cj, dict) else (cj if isinstance(cj, list) else [])
-                if not isinstance(games_list, list):
+                txt = raw_cat.decode("utf-8", errors="replace").strip()
+                if not txt or txt.startswith("<"):
                     continue
-                for g_sub in games_list:
-                    if not isinstance(g_sub, dict):
-                        continue
-                    sub_title = str(g_sub.get("title", "")).strip() or "Hub Game"
-                    sub_id = str(g_sub.get("id", "")).strip() or _slugify(sub_title)
-                    if sub_id in seen_cat_ids:
-                        continue
-                    seen_cat_ids.add(sub_id)
-                    _raw_url = str(g_sub.get("url", g_sub.get("playUrl", ""))).strip()
-                    if _raw_url.startswith("/"):
-                        _raw_url = f"{h_base}{_raw_url}"
-                    _raw_arch = str(g_sub.get("archive_url", g_sub.get("download_url", ""))).strip()
-                    if _raw_arch.startswith("/"):
-                        _raw_arch = f"{h_base}{_raw_arch}"
-                    _raw_thumb = str(g_sub.get("thumb", g_sub.get("thumbnail", ""))).strip()
-                    if _raw_thumb.startswith("/"):
-                        _raw_thumb = f"{h_base}{_raw_thumb}"
-                    _raw_logo = str(g_sub.get("logo", "")).strip()
-                    if _raw_logo.startswith("/"):
-                        _raw_logo = f"{h_base}{_raw_logo}"
-                    registry.append({
-                        "id": sub_id,
-                        "title": sub_title,
-                        "hub_url": str(g_sub.get("hub_url", h_base)).strip().rstrip("/"),
-                        "url": _raw_url,
-                        "archive_url": _raw_arch,
-                        "entry_script": str(g_sub.get("entry_script", "")).strip(),
-                        "description": str(g_sub.get("description", g_sub.get("tagline", ""))).strip(),
-                        "status": str(g_sub.get("status", "Live")).strip(),
-                        "is_web": bool(g_sub.get("is_web", True)),
-                        "supports_save_sync": bool(g_sub.get("supports_save_sync", True)),
-                        "supports_friends_bridge": bool(g_sub.get("supports_friends_bridge", True)),
-                        "meta": list(g_sub.get("meta", [])) if isinstance(g_sub.get("meta"), list) else [],
-                        "source": str(g_sub.get("source", "hub")).strip(),
-                        "price_cents": int(g_sub.get("price_cents", 0) or 0),
-                        "currency": str(g_sub.get("currency", "USD")).strip().upper(),
-                        "thumb": _raw_thumb,
-                        "logo": _raw_logo,
-                        "version": str(g_sub.get("version", "")).strip(),
-                        "screenshots": list(g_sub.get("screenshots", [])) if isinstance(g_sub.get("screenshots"), list) else [],
-                    })
-                return True
-            except Exception:
+                cj = json.loads(txt)
+                games_list = _extract_games_list(cj)
+                added = _add_catalog_entries(h_base, games_list)
+                if added > 0:
+                    _log_shop_sync(f"OK {h_base}{_ep} -> added {added} game(s)")
+                    return True
+            except Exception as _exc:
+                _log_shop_sync(f"MISS {h_base}{_ep}: {type(_exc).__name__}")
                 continue
+        # Fallback: parse HTML listings from homepage if no JSON endpoint returned games
+        try:
+            raw_html = _http_get(f"{h_base}/", timeout=5)
+            html_txt = raw_html.decode("utf-8", errors="replace")
+            scraped = _scrape_html_catalog(h_base, html_txt)
+            added = _add_catalog_entries(h_base, scraped)
+            if added > 0:
+                _log_shop_sync(f"OK HTML {h_base}/ -> added {added} game(s)")
+                return True
+            _log_shop_sync(f"EMPTY HTML {h_base}/ (len={len(html_txt)})")
+        except Exception as _exc:
+            _log_shop_sync(f"FAIL HTML {h_base}/: {type(_exc).__name__}: {_exc}")
         return False
 
     for _ph in _primary_hubs:
@@ -7230,6 +7350,64 @@ class FlipXApp:
         self.data_focus_idx = 0
         self.data_close_focused = False
         self.data_scroll = 0
+        self.data_reset_confirm = False
+        self.data_reset_btn_idx = 0
+        self.data_reset_focused = False
+
+    def _perform_factory_reset(self) -> None:
+        # Erase local account data, installed games, and saves ONLY.
+        # Preserves server-side account, themes, system_settings.json, controller_config.json,
+        # server_link.json, hub_links.json, data/hub_sites.json, update_state.json, and assets/.
+        for _fp in (
+            ACCOUNT_FILE,
+            ACCOUNTS_DB_FILE,
+            FRIENDS_FILE,
+            SAVES_FILE,
+            STORE_STRUCT_FILE,
+            OWNED_GAMES_FILE,
+            SOCIAL_CONTEXT_FILE,
+            LOBBY_INVITES_FILE,
+        ):
+            try:
+                if _fp.exists():
+                    _fp.unlink()
+            except Exception:
+                pass
+        try:
+            save_json(INSTALLED_GAMES_FILE, [])
+        except Exception:
+            pass
+        for _dp in (GAMES_DIR, HUB_SAVES_DIR):
+            try:
+                if _dp.exists():
+                    shutil.rmtree(_dp, ignore_errors=True)
+                _dp.mkdir(parents=True, exist_ok=True)
+            except Exception:
+                pass
+        try:
+            if CUSTOM_AVATAR_DIR.exists():
+                for _av in list(CUSTOM_AVATAR_DIR.iterdir()):
+                    if _av.is_file() and ("avatar" in _av.name.lower() or "pfp" in _av.name.lower()):
+                        _av.unlink()
+        except Exception:
+            pass
+        self.account = {}
+        self.installed_games = []
+        self.friends_list = []
+        self.owned_game_ids = set()
+        self.saves = {}
+        self.store_struct = {}
+        self.home_selected_idx = 0
+        self.data_reset_confirm = False
+        self.data_reset_btn_idx = 0
+        self.data_focus_idx = 0
+        self.data_scroll = 0
+        self.play_sfx("cancel")
+        self.set_status("Factory reset complete — themes & online settings kept.", 4.5)
+        try:
+            self.enter_account()
+        except Exception:
+            self.scene = "ACCOUNT"
 
     def _delete_installed_game(self, gid: str) -> None:
         installed = load_json(INSTALLED_GAMES_FILE, [])
@@ -7250,9 +7428,58 @@ class FlipXApp:
         self.set_status(f"Removed {title} (still owned - re-download anytime in Shop)", 3.5) if str(gid) in self.owned_game_ids else self.set_status(f"Removed {title} from Home", 2.5)
 
     def update_data_mgmt(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
-        self.btn_data_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.data_close_focused))
+        self.btn_data_close.update(dt, mouse_pos, ctrl_hover=bool(self.data_close_focused))
+        if getattr(self, "data_reset_confirm", False):
+            box = pygame.Rect(NATIVE_W // 2 - 220, NATIVE_H // 2 - 90, 440, 180)
+            c_btn = pygame.Rect(box.centerx - 168, box.bottom - 50, 152, 34)
+            r_btn = pygame.Rect(box.centerx + 16, box.bottom - 50, 152, 34)
+            for ev in events:
+                if ev.type == pygame.MOUSEMOTION:
+                    if c_btn.collidepoint(mouse_pos):
+                        self.data_reset_btn_idx = 0
+                    elif r_btn.collidepoint(mouse_pos):
+                        self.data_reset_btn_idx = 1
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if c_btn.collidepoint(mouse_pos):
+                        self.data_reset_confirm = False
+                        self.play_sfx("prev")
+                        return
+                    if r_btn.collidepoint(mouse_pos):
+                        self._perform_factory_reset()
+                        return
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_ESCAPE:
+                        self.data_reset_confirm = False
+                        self.play_sfx("prev")
+                        return
+                    elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_TAB):
+                        self.data_reset_btn_idx = 1 - self.data_reset_btn_idx
+                        self.play_sfx("select")
+                    elif ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        if self.data_reset_btn_idx == 1:
+                            self._perform_factory_reset()
+                        else:
+                            self.data_reset_confirm = False
+                            self.play_sfx("prev")
+                        return
+            acts = self.ctrl_actions
+            if "back" in acts:
+                self.data_reset_confirm = False
+                self.play_sfx("prev")
+            elif "dpad_left" in acts or "dpad_right" in acts:
+                self.data_reset_btn_idx = 1 - self.data_reset_btn_idx
+                self.play_sfx("select")
+            elif "confirm" in acts:
+                if self.data_reset_btn_idx == 1:
+                    self._perform_factory_reset()
+                else:
+                    self.data_reset_confirm = False
+                    self.play_sfx("prev")
+            return
+
         games = list(getattr(self, "installed_games", []) or [])
         n = len(games)
+        rst_r = pygame.Rect(NATIVE_W // 2 - 95, NATIVE_H - 46, 190, 32)
         for ev in events:
             if self.btn_data_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -7261,27 +7488,54 @@ class FlipXApp:
                 if ev.key == pygame.K_ESCAPE:
                     self.enter_settings()
                     return
+                elif ev.key == pygame.K_f:
+                    self.data_reset_confirm = True
+                    self.data_reset_btn_idx = 0
+                    self.play_sfx("select")
+                    return
                 elif ev.key == pygame.K_UP:
-                    if n == 0 or (not self.data_close_focused and self.data_focus_idx == 0):
+                    if self.data_reset_focused:
+                        self.data_reset_focused = False
+                        if n > 0:
+                            self.data_focus_idx = n - 1
+                        else:
+                            self.data_close_focused = True
+                    elif n == 0 or (not self.data_close_focused and self.data_focus_idx == 0):
                         self.data_close_focused = True
                     elif not self.data_close_focused:
                         self.data_focus_idx = max(0, self.data_focus_idx - 1)
                 elif ev.key == pygame.K_DOWN:
-                    if self.data_close_focused and n > 0:
+                    if self.data_close_focused:
                         self.data_close_focused = False
-                        self.data_focus_idx = 0
-                    elif n > 0:
+                        if n > 0:
+                            self.data_focus_idx = 0
+                        else:
+                            self.data_reset_focused = True
+                    elif not self.data_reset_focused and (n == 0 or self.data_focus_idx >= n - 1):
+                        self.data_reset_focused = True
+                    elif not self.data_reset_focused and n > 0:
                         self.data_focus_idx = min(n - 1, self.data_focus_idx + 1)
                 elif ev.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_DELETE):
+                    if self.data_reset_focused:
+                        self.data_reset_confirm = True
+                        self.data_reset_btn_idx = 0
+                        self.play_sfx("select")
+                        return
                     if self.data_close_focused or n == 0:
                         self.enter_settings()
                         return
                     self._delete_installed_game(str(games[self.data_focus_idx].get("id", "")))
                     return
-            elif ev.type == pygame.MOUSEWHEEL and n > 6:
-                self.data_scroll = max(0, min(max(0, n - 6), self.data_scroll - ev.y))
+            elif ev.type == pygame.MOUSEWHEEL and n > 5:
+                self.data_scroll = max(0, min(max(0, n - 5), self.data_scroll - ev.y))
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                vis = games[self.data_scroll:self.data_scroll + 6]
+                if rst_r.collidepoint(mouse_pos):
+                    self.data_reset_focused = True
+                    self.data_reset_confirm = True
+                    self.data_reset_btn_idx = 0
+                    self.play_sfx("select")
+                    return
+                vis = games[self.data_scroll:self.data_scroll + 5]
                 for i, g in enumerate(vis):
                     row_r = pygame.Rect(64, 108 + i * 54, 512, 46)
                     del_r = pygame.Rect(row_r.right - 92, row_r.y + 8, 80, 30)
@@ -7290,6 +7544,7 @@ class FlipXApp:
                         return
                     if row_r.collidepoint(mouse_pos):
                         self.data_close_focused = False
+                        self.data_reset_focused = False
                         self.data_focus_idx = self.data_scroll + i
 
         acts = self.ctrl_actions
@@ -7297,26 +7552,43 @@ class FlipXApp:
             self.enter_settings()
             return
         if self.data_close_focused:
-            if "dpad_down" in acts and n > 0:
+            if "dpad_down" in acts:
                 self.data_close_focused = False
-                self.data_focus_idx = 0
+                if n > 0:
+                    self.data_focus_idx = 0
+                else:
+                    self.data_reset_focused = True
             elif "confirm" in acts:
                 self.enter_settings()
+        elif self.data_reset_focused:
+            if "dpad_up" in acts:
+                self.data_reset_focused = False
+                if n > 0:
+                    self.data_focus_idx = n - 1
+                else:
+                    self.data_close_focused = True
+            elif "confirm" in acts:
+                self.data_reset_confirm = True
+                self.data_reset_btn_idx = 0
+                self.play_sfx("select")
         else:
             if "dpad_up" in acts:
                 if n == 0 or self.data_focus_idx == 0:
                     self.data_close_focused = True
                 else:
                     self.data_focus_idx -= 1
-            elif "dpad_down" in acts and n > 0:
-                self.data_focus_idx = min(n - 1, self.data_focus_idx + 1)
+            elif "dpad_down" in acts:
+                if n == 0 or self.data_focus_idx >= n - 1:
+                    self.data_reset_focused = True
+                else:
+                    self.data_focus_idx = min(n - 1, self.data_focus_idx + 1)
             elif "confirm" in acts and n > 0:
                 self._delete_installed_game(str(games[self.data_focus_idx].get("id", "")))
-        if n > 6:
+        if n > 5:
             if self.data_focus_idx < self.data_scroll:
                 self.data_scroll = self.data_focus_idx
-            elif self.data_focus_idx >= self.data_scroll + 6:
-                self.data_scroll = self.data_focus_idx - 5
+            elif self.data_focus_idx >= self.data_scroll + 5:
+                self.data_scroll = self.data_focus_idx - (5 - 1)
         else:
             self.data_scroll = 0
 
@@ -7336,7 +7608,7 @@ class FlipXApp:
             self._blit_text_centered(surf, b_font.render("No games installed yet", True, (220, 232, 248)), (empty_r.centerx, empty_r.centery - 10))
             self._blit_text_centered(surf, s_font.render("Download games from the Shop to manage them here.", True, (165, 184, 214)), (empty_r.centerx, empty_r.centery + 14))
         else:
-            vis = games[self.data_scroll:self.data_scroll + 6]
+            vis = games[self.data_scroll:self.data_scroll + 5]
             for i, g in enumerate(vis):
                 gi = self.data_scroll + i
                 row_r = pygame.Rect(64, 108 + i * 54, 512, 46)
@@ -7350,6 +7622,31 @@ class FlipXApp:
                 pygame.draw.rect(surf, (186, 46, 56), del_r, border_radius=6)
                 pygame.draw.rect(surf, (255, 225, 100) if is_sel else (246, 138, 146), del_r, 2 if is_sel else 1, border_radius=6)
                 self._blit_text_centered(surf, s_font.render("Delete", True, (255, 255, 255)), del_r.center)
+
+        rst_r = pygame.Rect(NATIVE_W // 2 - 95, NATIVE_H - 46, 190, 32)
+        _rfoc = getattr(self, "data_reset_focused", False) or rst_r.collidepoint(self._last_mouse_pos)
+        pygame.draw.rect(surf, (158, 34, 46) if _rfoc else (120, 28, 38), rst_r, border_radius=8)
+        pygame.draw.rect(surf, (255, 225, 100) if _rfoc else (238, 128, 138), rst_r, 2 if _rfoc else 1, border_radius=8)
+        self._blit_text_centered(surf, s_font.render("Factory Reset (F)", True, (255, 255, 255)), rst_r.center)
+
+        if getattr(self, "data_reset_confirm", False):
+            ov = pygame.Surface((NATIVE_W, NATIVE_H), pygame.SRCALPHA)
+            ov.fill((0, 0, 0, 175))
+            surf.blit(ov, (0, 0))
+            box = pygame.Rect(NATIVE_W // 2 - 220, NATIVE_H // 2 - 90, 440, 180)
+            self._draw_themed_card(surf, box, (34, 20, 26), (242, 118, 128), 2, 10, is_foc=True)
+            self._blit_text_centered(surf, h_font.render("Factory Reset?", True, (255, 196, 196)), (box.centerx, box.y + 30))
+            self._blit_text_centered(surf, s_font.render("Erases local account, all installed games & all saves.", True, (240, 236, 240)), (box.centerx, box.y + 68))
+            self._blit_text_centered(surf, s_font.render("Keeps server account, themes, online & controller config.", True, (186, 218, 196)), (box.centerx, box.y + 92))
+            c_btn = pygame.Rect(box.centerx - 168, box.bottom - 50, 152, 34)
+            r_btn = pygame.Rect(box.centerx + 16, box.bottom - 50, 152, 34)
+            c_foc = getattr(self, "data_reset_btn_idx", 0) == 0
+            r_foc = not c_foc
+            self._draw_themed_card(surf, c_btn, sel_col if c_foc else card_col, (255, 225, 100) if c_foc else brd_col, 2 if c_foc else 1, 8, is_foc=c_foc)
+            self._blit_text_centered(surf, s_font.render("Cancel", True, (255, 255, 255)), c_btn.center)
+            pygame.draw.rect(surf, (192, 42, 54) if r_foc else (136, 30, 40), r_btn, border_radius=8)
+            pygame.draw.rect(surf, (255, 225, 100) if r_foc else (246, 138, 146), r_btn, 2 if r_foc else 1, border_radius=8)
+            self._blit_text_centered(surf, s_font.render("Reset Console", True, (255, 255, 255)), r_btn.center)
 
         self.btn_data_close.draw(surf)
         if self.ctrl.active_device() and self.data_close_focused:

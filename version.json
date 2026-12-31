@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.26",
+  "version": "2.2.28",
   "flipx": {
-    "version": "2.2.26",
+    "version": "2.2.28",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "06b19c046f971e7b7fc9ad0379ba0dc2d762f46ef1c1c35eb1fbe465b700805b",
-    "size_bytes": 10921555
+    "sha256": "11d5055eaef5420ac01d87d97d10e1780a0d24d8801ba146da8585af5e283a24",
+    "size_bytes": 10924377
   },
   "stationx": {
-    "version": "2.2.26",
+    "version": "2.2.28",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "c2fd22e926199de1ec23fd9232835cc9612ec0aad087b95a3534c7818672cd31",
-    "size_bytes": 32119763
+    "sha256": "587781b74d5e616f882ce3caf9024f68545d745a5af6d3935284b61d6a3b50db",
+    "size_bytes": 32122606
   },
-  "notes": "v2.2.26: Linked main shop catalog & download hub to https://shop.xinit.riseoflyric.com:2053 (with fallback to https://shop.xinit.riseoflyric.com), relative URL resolution, archive_url/entry_script support, and hidden catalog-only hub cards."
+  "notes": "v2.2.28: Added Factory Reset with confirmation modal in Data Management. Erases local account data, installed games, and saves while keeping server-side account, themes, online settings, and controller config."
 }
