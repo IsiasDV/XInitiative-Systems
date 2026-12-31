@@ -1,5 +1,7 @@
 {
+  "main_shop": "https://shop.xinit.riseoflyric.com:2053",
   "hubs": [
+    "https://shop.xinit.riseoflyric.com:2053",
     "https://home.riseoflyric.com"
   ]
 }

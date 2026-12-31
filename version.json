@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.24",
+  "version": "2.2.26",
   "flipx": {
-    "version": "2.2.24",
+    "version": "2.2.26",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "92b998dbaa5987851afbeabfdcfecfcd488a96e2f868c7f3f4b806e4a9efcce5",
-    "size_bytes": 10918037
+    "sha256": "06b19c046f971e7b7fc9ad0379ba0dc2d762f46ef1c1c35eb1fbe465b700805b",
+    "size_bytes": 10921555
   },
   "stationx": {
-    "version": "2.2.24",
+    "version": "2.2.26",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "f092310ff5d22767cc96bc1f47f057e75d57977dbbf21a81a5adff8eb8d332f1",
-    "size_bytes": 32116208
+    "sha256": "c2fd22e926199de1ec23fd9232835cc9612ec0aad087b95a3534c7818672cd31",
+    "size_bytes": 32119763
   },
-  "notes": "v2.2.24: Fixed stale SHA-256 hashes and version fields in version.json that caused update verification to fail on v2.2.23."
+  "notes": "v2.2.26: Linked main shop catalog & download hub to https://shop.xinit.riseoflyric.com:2053 (with fallback to https://shop.xinit.riseoflyric.com), relative URL resolution, archive_url/entry_script support, and hidden catalog-only hub cards."
 }

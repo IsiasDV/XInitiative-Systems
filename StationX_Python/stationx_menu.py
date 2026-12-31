@@ -339,9 +339,10 @@ BROWSER_USER_AGENT = (
 )
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
+MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://shop.xinit.riseoflyric.com:2053").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.24"
+APP_VERSION = "2.2.26"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -2046,44 +2047,80 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
     raw_registry = _load_hub_registry()
     registry: list[dict[str, Any]] = []
     seen_cat_ids: set[str] = {str(x.get("id", "")).strip() for x in raw_registry}
-    for item in raw_registry:
-        registry.append(item)
-        h_url = str(item.get("hub_url", "")).strip().rstrip("/")
-        if h_url:
+    # Always query the primary XInitiative shop site first so all FlipX/StationX games live in one place.
+    _shop_alt = "https://shop.xinit.riseoflyric.com"
+    _primary_hubs = [MAIN_SHOP_URL]
+    if _shop_alt not in _primary_hubs:
+        _primary_hubs.append(_shop_alt)
+
+    def _pull_catalog_from_hub(h_base: str) -> bool:
+        h_base = h_base.strip().rstrip("/")
+        if not h_base:
+            return False
+        for _ep in ("/catalog.json", "/api/shop/catalog"):
             try:
-                raw_cat = _http_get(f"{h_url}/catalog.json", timeout=3)
+                raw_cat = _http_get(f"{h_base}{_ep}", timeout=4)
                 cj = json.loads(raw_cat.decode("utf-8", errors="replace"))
                 games_list = cj.get("games") if isinstance(cj, dict) else (cj if isinstance(cj, list) else [])
-                if isinstance(games_list, list):
-                    for g_sub in games_list:
-                        if not isinstance(g_sub, dict):
-                            continue
-                        sub_title = str(g_sub.get("title", "")).strip() or "Hub Game"
-                        sub_id = str(g_sub.get("id", "")).strip() or _slugify(sub_title)
-                        if sub_id in seen_cat_ids:
-                            continue
-                        seen_cat_ids.add(sub_id)
-                        registry.append({
-                            "id": sub_id,
-                            "title": sub_title,
-                            "hub_url": str(g_sub.get("hub_url", h_url)).strip().rstrip("/"),
-                            "url": str(g_sub.get("url", g_sub.get("playUrl", ""))).strip(),
-                            "description": str(g_sub.get("description", g_sub.get("tagline", ""))).strip(),
-                            "status": str(g_sub.get("status", "Live")).strip(),
-                            "is_web": bool(g_sub.get("is_web", True)),
-                            "supports_save_sync": bool(g_sub.get("supports_save_sync", True)),
-                            "supports_friends_bridge": bool(g_sub.get("supports_friends_bridge", True)),
-                            "meta": list(g_sub.get("meta", [])) if isinstance(g_sub.get("meta"), list) else [],
-                            "source": str(g_sub.get("source", "hub")).strip(),
-                            "price_cents": int(g_sub.get("price_cents", 0) or 0),
-                            "currency": str(g_sub.get("currency", "USD")).strip().upper(),
-                            "thumb": str(g_sub.get("thumb", g_sub.get("thumbnail", ""))).strip(),
-                            "logo": str(g_sub.get("logo", "")).strip(),
-                            "version": str(g_sub.get("version", "")).strip(),
-                            "screenshots": list(g_sub.get("screenshots", [])) if isinstance(g_sub.get("screenshots"), list) else [],
-                        })
+                if not isinstance(games_list, list):
+                    continue
+                for g_sub in games_list:
+                    if not isinstance(g_sub, dict):
+                        continue
+                    sub_title = str(g_sub.get("title", "")).strip() or "Hub Game"
+                    sub_id = str(g_sub.get("id", "")).strip() or _slugify(sub_title)
+                    if sub_id in seen_cat_ids:
+                        continue
+                    seen_cat_ids.add(sub_id)
+                    _raw_url = str(g_sub.get("url", g_sub.get("playUrl", ""))).strip()
+                    if _raw_url.startswith("/"):
+                        _raw_url = f"{h_base}{_raw_url}"
+                    _raw_arch = str(g_sub.get("archive_url", g_sub.get("download_url", ""))).strip()
+                    if _raw_arch.startswith("/"):
+                        _raw_arch = f"{h_base}{_raw_arch}"
+                    _raw_thumb = str(g_sub.get("thumb", g_sub.get("thumbnail", ""))).strip()
+                    if _raw_thumb.startswith("/"):
+                        _raw_thumb = f"{h_base}{_raw_thumb}"
+                    _raw_logo = str(g_sub.get("logo", "")).strip()
+                    if _raw_logo.startswith("/"):
+                        _raw_logo = f"{h_base}{_raw_logo}"
+                    registry.append({
+                        "id": sub_id,
+                        "title": sub_title,
+                        "hub_url": str(g_sub.get("hub_url", h_base)).strip().rstrip("/"),
+                        "url": _raw_url,
+                        "archive_url": _raw_arch,
+                        "entry_script": str(g_sub.get("entry_script", "")).strip(),
+                        "description": str(g_sub.get("description", g_sub.get("tagline", ""))).strip(),
+                        "status": str(g_sub.get("status", "Live")).strip(),
+                        "is_web": bool(g_sub.get("is_web", True)),
+                        "supports_save_sync": bool(g_sub.get("supports_save_sync", True)),
+                        "supports_friends_bridge": bool(g_sub.get("supports_friends_bridge", True)),
+                        "meta": list(g_sub.get("meta", [])) if isinstance(g_sub.get("meta"), list) else [],
+                        "source": str(g_sub.get("source", "hub")).strip(),
+                        "price_cents": int(g_sub.get("price_cents", 0) or 0),
+                        "currency": str(g_sub.get("currency", "USD")).strip().upper(),
+                        "thumb": _raw_thumb,
+                        "logo": _raw_logo,
+                        "version": str(g_sub.get("version", "")).strip(),
+                        "screenshots": list(g_sub.get("screenshots", [])) if isinstance(g_sub.get("screenshots"), list) else [],
+                    })
+                return True
             except Exception:
-                pass
+                continue
+        return False
+
+    for _ph in _primary_hubs:
+        if _pull_catalog_from_hub(_ph):
+            break
+
+    for item in raw_registry:
+        h_url = str(item.get("hub_url", "")).strip().rstrip("/")
+        # Only add items that have an actual play/archive URL; catalog-only hubs stay invisible.
+        if item.get("url") or item.get("archive_url"):
+            registry.append(item)
+        if h_url and h_url not in _primary_hubs:
+            _pull_catalog_from_hub(h_url)
     storefront: list[dict[str, Any]] = []
     for base_item in registry:
         entry = dict(base_item)
@@ -3587,6 +3624,12 @@ class StationXApp:
         local_web = find_local_web_entry(game_dir)
         web_target = str(local_web) if local_web else game_url
         if web_target:
+            if not local_web and getattr(self, "system_update_available", False):
+                self.play_sfx("cancel")
+                uv = getattr(self, "system_update_version", "") or "new"
+                self.set_status(f"System update v{uv} required to play web games.", 3.5)
+                self.enter_updates()
+                return
             save_path = ensure_save_file_json(
                 game.get("title", "StationX Web Game"), slug, uid, sel_slot, storage_type="web_storage"
             )
@@ -5718,6 +5761,12 @@ class StationXApp:
             surf.blit(hint_c, hint_c.get_rect(center=(modal.centerx, modal.bottom - 28)))
 
     def enter_shop(self) -> None:
+        if getattr(self, "system_update_available", False):
+            self.play_sfx("cancel")
+            uv = getattr(self, "system_update_version", "") or "new"
+            self.set_status(f"System update v{uv} required before opening Shop.", 3.5)
+            self.enter_updates()
+            return
         self.play_sfx("next")
         self.scene = "SHOP"
         self.shop_close_focused = False
@@ -7396,7 +7445,7 @@ class StationXApp:
             ("Resolution", res_label),
             ("Menu Animations", "Fast" if self.sys_settings.get("fast_anim") else "Smooth"),
             ("Auto-Sleep Timer", self._auto_sleep_label()),
-            ("Bluetooth", "Manage ->"),
+            ("Wireless Communications", "Wi-Fi & BT ->"),
             ("Data Management", "Manage ->"),
             ("Controller Setup", "Configure ->"),
             ("Account Settings", "Manage ->"),
@@ -7440,6 +7489,13 @@ class StationXApp:
         self._rol_err = ""
         self._rol_btn_idx = 0
         self._rol_anim_t = 0.0
+        if getattr(self, "_rol_phase", "") in ("downloading", "extracting") and getattr(self, "_rol_bg_active", False):
+            self._rol_bg_active = False
+            self._rol_game = game
+            self._rol_prev_scene = getattr(self, "scene", "HOME") if getattr(self, "scene", "HOME") != "ROL_UPDATE" else "HOME"
+            self.scene = "ROL_UPDATE"
+            return
+        self._rol_bg_active = False
         self._rol_pending_launch = None
         self.scene = "ROL_UPDATE"
 
@@ -7480,11 +7536,31 @@ class StationXApp:
             play_sh, err = _download_and_extract_rol(progress_cb=_prog, expected_meta=info_snap)
             if play_sh is not None:
                 self._rol_pending_launch = str(play_sh)
-                self._rol_phase = "done_launch"
+                if getattr(self, "_rol_bg_active", False):
+                    self._rol_bg_active = False
+                    self._rol_phase = "idle"
+                    try:
+                        g = getattr(self, "_rol_game", None)
+                        if isinstance(g, dict):
+                            g["exe_path"] = str(play_sh)
+                            g["source"] = "rol_archive"
+                            g["archive_url"] = ROL_ARCHIVE_URL
+                            save_json(INSTALLED_GAMES_FILE, self.installed_games)
+                    except Exception:
+                        pass
+                    self.play_sfx("press")
+                    self.set_status("Rise of Lyric update finished! Ready to play.", 5.0)
+                else:
+                    self._rol_phase = "done_launch"
             else:
                 self._rol_err = err or "Download failed."
                 self._rol_btn_idx = 0
-                self._rol_phase = "error"
+                if getattr(self, "_rol_bg_active", False):
+                    self._rol_bg_active = False
+                    self._rol_phase = "idle"
+                    self.set_status(f"RoL background update failed: {self._rol_err[:36]}", 4.5)
+                else:
+                    self._rol_phase = "error"
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -7540,10 +7616,24 @@ class StationXApp:
             self._finish_rol_launch(self._rol_pending_launch, fallback_web=False)
             return
         if phase not in ("prompt", "error"):
+            bg_r = pygame.Rect((NATIVE_W - 680) // 2 + 210, (NATIVE_H - 320) // 2 + 244, 260, 46)
             for ev in events:
-                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+                    if phase in ("downloading", "extracting"):
+                        self._rol_bg_active = True
+                        self.set_status("Rise of Lyric updating in background...", 3.0)
                     self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
                     return
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and phase in ("downloading", "extracting") and bg_r.collidepoint(mouse_pos):
+                    self._rol_bg_active = True
+                    self.set_status("Rise of Lyric updating in background...", 3.0)
+                    self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+                    return
+            if phase in ("downloading", "extracting") and any(a in self.ctrl_actions for a in ("back", "confirm")):
+                self._rol_bg_active = True
+                self.set_status("Rise of Lyric updating in background...", 3.0)
+                self.scene = getattr(self, "_rol_prev_scene", "HOME") or "HOME"
+                return
             return
 
         has_local = bool(self._rol_info.get("existing_sh"))
@@ -7649,7 +7739,10 @@ class StationXApp:
                 ptxt = f"{self._rol_done / 1048576:.1f} MB downloaded"
             else:
                 ptxt = "Installing files and preparing play.sh..."
-            self._blit_text_centered(surf, s_font.render(ptxt, True, (215, 232, 255)), (box.centerx, bar_r.bottom + 34))
+            self._blit_text_centered(surf, s_font.render(ptxt, True, (215, 232, 255)), (box.centerx, bar_r.bottom + 28))
+            bg_r = pygame.Rect(box.x + 210, box.y + 244, 260, 46)
+            self._draw_themed_card(surf, bg_r, sel_col, brd_col, 2, 10, is_foc=True)
+            self._blit_text_centered(surf, s_font.render("Run in Background", True, (255, 255, 255)), bg_r.center)
         else:
             self._blit_text_centered(surf, h_font.render("Update Check Failed", True, (255, 148, 148)), (box.centerx, box.y + 62))
             err_s = str(self._rol_err or "Network error")
@@ -7772,10 +7865,149 @@ class StationXApp:
         else:
             self._bt_open_os_settings()
 
+    def _wifi_open_os_settings(self) -> None:
+        sys_name = platform.system()
+        try:
+            if sys_name == "Windows":
+                os.startfile("ms-settings:network-wifi")
+            elif sys_name == "Darwin":
+                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.Network-Settings.extension"])
+            else:
+                for cmd in (["nm-connection-editor"], ["gnome-control-center", "wifi"], ["lxpanelctl"]):
+                    if shutil.which(cmd[0]):
+                        subprocess.Popen(cmd)
+                        break
+            self.set_status("Opened OS Wi-Fi settings", 2.5)
+        except Exception as exc:
+            self.set_status(f"Open OS Wi-Fi settings manually ({exc})", 3.0)
+
+    def _wifi_start_scan(self) -> None:
+        if getattr(self, "_wifi_scanning", False):
+            return
+        self._wifi_scanning = True
+        self._wifi_note = "Scanning for Wi-Fi networks..."
+
+        def _w() -> None:
+            nets: list[dict[str, str]] = []
+            cur_ssid = ""
+            note = ""
+            sys_name = platform.system()
+            try:
+                if sys_name == "Windows":
+                    r_if = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=6)
+                    for ln in (r_if.stdout or "").splitlines():
+                        ls = ln.strip()
+                        if ls.startswith("SSID") and "BSSID" not in ls and ":" in ls:
+                            cur_ssid = ls.split(":", 1)[1].strip()
+                            break
+                    r_net = subprocess.run(["netsh", "wlan", "show", "networks", "mode=bssid"], capture_output=True, text=True, timeout=8)
+                    last = None
+                    seen = set()
+                    for ln in (r_net.stdout or "").splitlines():
+                        ls = ln.strip()
+                        if ls.startswith("SSID ") and ":" in ls:
+                            s = ls.split(":", 1)[1].strip()
+                            if s and s not in seen:
+                                seen.add(s)
+                                last = {"name": s, "status": "Connected" if s == cur_ssid else "Available", "signal": ""}
+                                nets.append(last)
+                        elif ls.startswith("Signal") and ":" in ls and last is not None and not last.get("signal"):
+                            sig = ls.split(":", 1)[1].strip()
+                            last["signal"] = sig
+                            if last["status"] != "Connected":
+                                last["status"] = sig
+                    note = f"Connected: {cur_ssid}" if cur_ssid else (f"Found {len(nets)} network(s)" if nets else "No Wi-Fi networks found")
+                elif sys_name == "Darwin":
+                    r_cur = subprocess.run(["networksetup", "-getairportnetwork", "en0"], capture_output=True, text=True, timeout=6)
+                    out_c = (r_cur.stdout or "").strip()
+                    if ":" in out_c and "not associated" not in out_c.lower():
+                        cur_ssid = out_c.split(":", 1)[1].strip()
+                        nets.append({"name": cur_ssid, "status": "Connected", "signal": ""})
+                    note = f"Connected: {cur_ssid}" if cur_ssid else "Use OS Wi-Fi Settings to connect."
+                else:
+                    if shutil.which("nmcli"):
+                        r_nm = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"], capture_output=True, text=True, timeout=10)
+                        seen = set()
+                        for ln in (r_nm.stdout or "").splitlines():
+                            parts = ln.split(":")
+                            if len(parts) < 3:
+                                continue
+                            act, ssid, sig = parts[0], parts[1].strip(), parts[2].strip()
+                            if not ssid or ssid in seen:
+                                continue
+                            seen.add(ssid)
+                            is_c = act.lower() == "yes"
+                            if is_c:
+                                cur_ssid = ssid
+                            nets.append({"name": ssid, "status": "Connected" if is_c else f"{sig}%"})
+                        note = f"Connected: {cur_ssid}" if cur_ssid else (f"Found {len(nets)} network(s)" if nets else "No Wi-Fi networks found")
+                    elif shutil.which("iwgetid"):
+                        r_iw = subprocess.run(["iwgetid", "-r"], capture_output=True, text=True, timeout=5)
+                        cur_ssid = (r_iw.stdout or "").strip()
+                        if cur_ssid:
+                            nets.append({"name": cur_ssid, "status": "Connected"})
+                        note = f"Connected: {cur_ssid}" if cur_ssid else "Install NetworkManager (nmcli) for scanning."
+                    else:
+                        note = "Use OS Wi-Fi Settings to connect."
+            except Exception as exc:
+                note = f"Wi-Fi scan unavailable: {str(exc)[:34]}"
+            self._wifi_current = cur_ssid
+            self._wifi_networks = nets
+            self._wifi_note = note
+            self._wifi_scanning = False
+
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _wifi_activate_network(self, idx: int) -> None:
+        nets = getattr(self, "_wifi_networks", [])
+        if not (0 <= idx < len(nets)):
+            return
+        ssid = str(nets[idx].get("name", "")).strip()
+        if not ssid:
+            return
+        sys_name = platform.system()
+        if sys_name == "Linux" and shutil.which("nmcli"):
+            def _w() -> None:
+                try:
+                    res = subprocess.run(["nmcli", "dev", "wifi", "connect", ssid], capture_output=True, text=True, timeout=15)
+                    if res.returncode == 0:
+                        self.set_status(f"Connected to {ssid}", 2.5)
+                        self._wifi_start_scan()
+                    else:
+                        self.set_status("Password needed — opening OS Wi-Fi settings", 3.0)
+                        self._wifi_open_os_settings()
+                except Exception:
+                    self._wifi_open_os_settings()
+            threading.Thread(target=_w, daemon=True).start()
+        elif sys_name == "Windows":
+            def _w() -> None:
+                try:
+                    res = subprocess.run(["netsh", "wlan", "connect", f"name={ssid}"], capture_output=True, text=True, timeout=10)
+                    if res.returncode == 0:
+                        self.set_status(f"Connecting to {ssid}...", 2.5)
+                        self._wifi_start_scan()
+                    else:
+                        self.set_status("New network — opening OS Wi-Fi settings", 3.0)
+                        self._wifi_open_os_settings()
+                except Exception:
+                    self._wifi_open_os_settings()
+            threading.Thread(target=_w, daemon=True).start()
+        else:
+            self._wifi_open_os_settings()
+
+    def enter_wireless(self, tab: str = "wifi") -> None:
+        self._wireless_tab = tab if tab in ("wifi", "bt") else "wifi"
+        self.enter_bluetooth()
+
     def enter_bluetooth(self) -> None:
         self.play_sfx("next")
         self.scene = "BLUETOOTH"
         self.btn_bt_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
+        self._wireless_tab = getattr(self, "_wireless_tab", "wifi")
+        self._wifi_networks = getattr(self, "_wifi_networks", [])
+        self._wifi_note = getattr(self, "_wifi_note", "")
+        self._wifi_scanning = False
+        self._wifi_start_scan()
         self._bt_devices = getattr(self, "_bt_devices", [])
         self._bt_note = ""
         self._bt_scanning = False
@@ -7786,10 +8018,13 @@ class StationXApp:
 
     def update_bluetooth(self, dt: float, events: list[pygame.event.Event], mouse_pos: tuple[int, int]) -> None:
         self.btn_bt_close.update(dt, mouse_pos, ctrl_hover=bool(self.ctrl.active_device() and self.bt_close_focused))
-        devs = getattr(self, "_bt_devices", [])
+        w_tab = getattr(self, "_wireless_tab", "wifi")
+        tab_wifi = pygame.Rect(370, 84, 240, 36)
+        tab_bt = pygame.Rect(670, 84, 240, 36)
+        devs = getattr(self, "_wifi_networks", []) if w_tab == "wifi" else getattr(self, "_bt_devices", [])
         n = len(devs)
-        btn_scan = pygame.Rect(340, 126, 280, 48)
-        btn_os = pygame.Rect(660, 126, 280, 48)
+        btn_scan = pygame.Rect(340, 132, 280, 44)
+        btn_os = pygame.Rect(660, 132, 280, 44)
         for ev in events:
             if self.btn_bt_close.handle_event(ev, mouse_pos):
                 self.enter_settings()
@@ -7797,30 +8032,60 @@ class StationXApp:
             if ev.type == pygame.MOUSEWHEEL and n > 6:
                 self.bt_scroll = max(0, min(max(0, n - 6), self.bt_scroll - ev.y))
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                if tab_wifi.collidepoint(mouse_pos):
+                    self.play_sfx("select")
+                    self._wireless_tab = "wifi"
+                    self.bt_focus_idx = 0
+                    self.bt_scroll = 0
+                    return
+                if tab_bt.collidepoint(mouse_pos):
+                    self.play_sfx("select")
+                    self._wireless_tab = "bt"
+                    self.bt_focus_idx = 0
+                    self.bt_scroll = 0
+                    return
                 if btn_scan.collidepoint(mouse_pos):
                     self.play_sfx("press")
-                    self._bt_start_scan()
+                    if w_tab == "wifi":
+                        self._wifi_start_scan()
+                    else:
+                        self._bt_start_scan()
                     return
                 if btn_os.collidepoint(mouse_pos):
                     self.play_sfx("press")
-                    self._bt_open_os_settings()
+                    if w_tab == "wifi":
+                        self._wifi_open_os_settings()
+                    else:
+                        self._bt_open_os_settings()
                     return
                 for i in range(min(6, n - self.bt_scroll)):
                     r = pygame.Rect(160, 198 + i * 74, 960, 60)
                     if r.collidepoint(mouse_pos):
                         self.bt_close_focused = False
                         self.bt_focus_idx = self.bt_scroll + i
-                        self._bt_activate_device(self.bt_focus_idx)
+                        (self._wifi_activate_network(self.bt_focus_idx) if getattr(self, '_wireless_tab', 'wifi') == 'wifi' else self._bt_activate_device(self.bt_focus_idx))
                         return
             elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     self.enter_settings()
                     return
+                elif ev.key in (pygame.K_TAB, pygame.K_LEFT, pygame.K_RIGHT):
+                    self.play_sfx("select")
+                    self._wireless_tab = "bt" if w_tab == "wifi" else "wifi"
+                    self.bt_focus_idx = 0
+                    self.bt_scroll = 0
+                    return
                 elif ev.key == pygame.K_r:
-                    self._bt_start_scan()
+                    if w_tab == "wifi":
+                        self._wifi_start_scan()
+                    else:
+                        self._bt_start_scan()
                     return
                 elif ev.key == pygame.K_o:
-                    self._bt_open_os_settings()
+                    if w_tab == "wifi":
+                        self._wifi_open_os_settings()
+                    else:
+                        self._bt_open_os_settings()
                     return
                 elif ev.key == pygame.K_UP:
                     if n == 0 or (not self.bt_close_focused and self.bt_focus_idx == 0):
@@ -7842,7 +8107,7 @@ class StationXApp:
                         self.enter_settings()
                         return
                     if n > 0:
-                        self._bt_activate_device(self.bt_focus_idx)
+                        (self._wifi_activate_network(self.bt_focus_idx) if getattr(self, '_wireless_tab', 'wifi') == 'wifi' else self._bt_activate_device(self.bt_focus_idx))
                     else:
                         self._bt_open_os_settings()
                     return
@@ -7851,8 +8116,17 @@ class StationXApp:
         if "back" in acts:
             self.enter_settings()
             return
+        if "dpad_left" in acts or "dpad_right" in acts or "lb" in acts or "rb" in acts:
+            self.play_sfx("select")
+            self._wireless_tab = "bt" if w_tab == "wifi" else "wifi"
+            self.bt_focus_idx = 0
+            self.bt_scroll = 0
+            return
         if "action_y" in acts:
-            self._bt_start_scan()
+            if w_tab == "wifi":
+                self._wifi_start_scan()
+            else:
+                self._bt_start_scan()
             return
         if self.bt_close_focused:
             if "dpad_down" in acts and n > 0:
@@ -7874,7 +8148,7 @@ class StationXApp:
                     self.bt_scroll = self.bt_focus_idx - 5
             elif "confirm" in acts:
                 if n > 0:
-                    self._bt_activate_device(self.bt_focus_idx)
+                    (self._wifi_activate_network(self.bt_focus_idx) if getattr(self, '_wireless_tab', 'wifi') == 'wifi' else self._bt_activate_device(self.bt_focus_idx))
                 else:
                     self._bt_open_os_settings()
 
@@ -7885,27 +8159,39 @@ class StationXApp:
         b_font = self.assets.font("Roboto-Regular.ttf", 20)
         s_font = self.assets.font("Roboto-Regular.ttf", 16)
 
-        self._blit_text_centered(surf, h_font.render("Bluetooth", True, (255, 255, 255)), (NATIVE_W // 2, 54))
-        note = getattr(self, "_bt_note", "") or "Scan for Bluetooth devices or open OS pairing."
-        self._blit_text_centered(surf, s_font.render(note, True, (185, 205, 232)), (NATIVE_W // 2, 96))
+        w_tab = getattr(self, "_wireless_tab", "wifi")
+        self._blit_text_centered(surf, h_font.render("Wireless Communications", True, (255, 255, 255)), (NATIVE_W // 2, 46))
+        tab_wifi = pygame.Rect(370, 84, 240, 36)
+        tab_bt = pygame.Rect(670, 84, 240, 36)
+        self._draw_themed_card(surf, tab_wifi, sel_col if w_tab == "wifi" else card_col, brd_col, 3 if w_tab == "wifi" else 1, 10, is_foc=(w_tab == "wifi"))
+        self._blit_text_centered(surf, b_font.render("Wi-Fi", True, (255, 255, 255) if w_tab == "wifi" else (185, 200, 224)), tab_wifi.center)
+        self._draw_themed_card(surf, tab_bt, sel_col if w_tab == "bt" else card_col, brd_col, 3 if w_tab == "bt" else 1, 10, is_foc=(w_tab == "bt"))
+        self._blit_text_centered(surf, b_font.render("Bluetooth", True, (255, 255, 255) if w_tab == "bt" else (185, 200, 224)), tab_bt.center)
 
-        btn_scan_b = pygame.Rect(340, 126, 280, 48)
-        btn_os_b = pygame.Rect(660, 126, 280, 48)
+        btn_scan_b = pygame.Rect(340, 132, 280, 44)
+        btn_os_b = pygame.Rect(660, 132, 280, 44)
         btn_scan = self._anim_rect("bt_scan", btn_scan_b, btn_scan_b.collidepoint(self._last_mouse_pos))
         btn_os = self._anim_rect("bt_os", btn_os_b, btn_os_b.collidepoint(self._last_mouse_pos))
-        scan_lbl = "Scanning..." if getattr(self, "_bt_scanning", False) else "Scan Devices (R / Y)"
+        is_scn = getattr(self, "_wifi_scanning", False) if w_tab == "wifi" else getattr(self, "_bt_scanning", False)
+        scan_lbl = "Scanning..." if is_scn else ("Scan Wi-Fi (R / Y)" if w_tab == "wifi" else "Scan Devices (R / Y)")
+        os_lbl = "OS Wi-Fi (O)" if w_tab == "wifi" else "OS Pairing (O)"
         self._draw_themed_card(surf, btn_scan, sel_col if btn_scan_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_scan_b.collidepoint(self._last_mouse_pos))
         self._blit_text_centered(surf, s_font.render(scan_lbl, True, (240, 248, 255)), btn_scan.center)
         self._draw_themed_card(surf, btn_os, sel_col if btn_os_b.collidepoint(self._last_mouse_pos) else card_col, brd_col, 2, 12, is_foc=btn_os_b.collidepoint(self._last_mouse_pos))
-        self._blit_text_centered(surf, s_font.render("OS Pairing (O)", True, (240, 248, 255)), btn_os.center)
+        self._blit_text_centered(surf, s_font.render(os_lbl, True, (240, 248, 255)), btn_os.center)
 
-        devs = getattr(self, "_bt_devices", [])
+        devs = getattr(self, "_wifi_networks", []) if w_tab == "wifi" else getattr(self, "_bt_devices", [])
         if not devs:
             empty_r = pygame.Rect(220, 260, 840, 120)
             self._draw_themed_card(surf, empty_r, card_col, brd_col, 1, 14, is_foc=False)
-            msg = "Scanning for Bluetooth devices..." if getattr(self, "_bt_scanning", False) else "No paired Bluetooth devices found yet."
-            self._blit_text_centered(surf, b_font.render(msg, True, (220, 232, 252)), (NATIVE_W // 2, empty_r.centery - 18))
-            self._blit_text_centered(surf, s_font.render("Use OS Pairing to pair a controller, then press Scan Devices.", True, (165, 185, 215)), (NATIVE_W // 2, empty_r.centery + 22))
+            if w_tab == "wifi":
+                msg = "Scanning for Wi-Fi networks..." if is_scn else (getattr(self, "_wifi_note", "") or "No Wi-Fi networks found.")
+                sub_msg = "Use OS Wi-Fi to connect to a new network, then press Scan Wi-Fi."
+            else:
+                msg = "Scanning for Bluetooth devices..." if is_scn else "No paired Bluetooth devices found yet."
+                sub_msg = "Use OS Pairing to pair a controller, then press Scan Devices."
+            self._blit_text_centered(surf, b_font.render(msg[:62], True, (220, 232, 252)), (NATIVE_W // 2, empty_r.centery - 18))
+            self._blit_text_centered(surf, s_font.render(sub_msg, True, (165, 185, 215)), (NATIVE_W // 2, empty_r.centery + 22))
         else:
             vis = devs[self.bt_scroll:self.bt_scroll + 6]
             for i, d in enumerate(vis):
@@ -8451,6 +8737,8 @@ class StationXApp:
         self.scene = "UPDATES"
         self.btn_upd_close = AnimatedButton(self.assets.img("Close.png"), 18, 12)
         self.upd_candidates: list[dict] = []
+        if getattr(self, "system_update_cand", None):
+            self.upd_candidates = [self.system_update_cand]
         self.upd_focus_zone = "top"  # "top" | "list" | "confirm"
         self.upd_top_idx = 0         # 0=Rescan Storage, 1=Check Online
         self.upd_list_idx = 0
@@ -9004,6 +9292,9 @@ class StationXApp:
         self.upd_restart_ready = False
         self.upd_anim_t = 0.0
         self.upd_prompt_item: dict | None = None
+        self.system_update_available = False
+        self.system_update_version = ""
+        self.system_update_cand = None
         self.upd_prompt_idx = 0  # 0 = Install Update, 1 = Skip
         self.upd_installing = False
 
@@ -9105,6 +9396,9 @@ class StationXApp:
                     local_cand = self._find_quick_local_update()
                     if local_cand is not None:
                         self.upd_prompt_item = local_cand
+                        self.system_update_available = True
+                        self.system_update_version = str(local_cand.get("version", ""))
+                        self.system_update_cand = local_cand
                         self.upd_prompt_idx = 0
                         self.upd_status = f"Verified update ready: v{local_cand['version']}"
                         self.upd_detail = f"{local_cand['source']} | SHA {local_cand['sha256'][:8]}"
@@ -9246,6 +9540,9 @@ class StationXApp:
 
                 # Prompt user instead of auto-installing
                 self.upd_prompt_item = cand
+                self.system_update_available = True
+                self.system_update_version = str(cand.get("version", ""))
+                self.system_update_cand = cand
                 self.upd_prompt_idx = 0
                 self.upd_status = f"Verified update ready: v{cand['version']}"
                 self.upd_detail = f"{cand['source']} | SHA {cand['sha256'][:8]}"
@@ -9309,6 +9606,8 @@ class StationXApp:
                     if ev.key == pygame.K_ESCAPE:
                         self.play_sfx("prev")
                         self.upd_prompt_item = None
+                        if getattr(self, "system_update_available", False):
+                            self.set_status(f"Update v{self.system_update_version} skipped — required for Shop & web games.", 4.0)
                         self._finish_updater()
                         return
                     elif ev.key in (pygame.K_LEFT, pygame.K_RIGHT):
@@ -9331,6 +9630,8 @@ class StationXApp:
                     elif skip_r.collidepoint(mouse_pos):
                         self.play_sfx("prev")
                         self.upd_prompt_item = None
+                        if getattr(self, "system_update_available", False):
+                            self.set_status(f"Update v{self.system_update_version} skipped — required for Shop & web games.", 4.0)
                         self._finish_updater()
                         return
             acts = self.ctrl_actions
@@ -9509,6 +9810,22 @@ class StationXApp:
                 pygame.draw.rect(self.canvas, (24, 30, 44), bg_r, border_radius=8)
                 pygame.draw.rect(self.canvas, (90, 140, 240), bg_r, 1, border_radius=8)
                 self.canvas.blit(st_surf, st_surf.get_rect(center=bg_r.center))
+
+            if getattr(self, "_rol_bg_active", False) and getattr(self, "_rol_phase", "") in ("downloading", "extracting"):
+                _pf = self.assets.font("Roboto-Regular.ttf", 14)
+                _tot = int(getattr(self, "_rol_total", 0) or 0)
+                _dn = int(getattr(self, "_rol_done", 0) or 0)
+                _pct = max(0.0, min(1.0, (_dn / float(_tot)) if _tot > 0 else 0.0))
+                _lbl = "RoL: Extracting..." if self._rol_phase == "extracting" else (f"RoL Update: {int(_pct * 100)}%" if _tot > 0 else f"RoL: {_dn / 1048576:.1f} MB")
+                _pr = pygame.Rect(NATIVE_W - 224, 14, 208, 40)
+                pygame.draw.rect(self.canvas, (20, 28, 44), _pr, border_radius=9)
+                pygame.draw.rect(self.canvas, (88, 224, 148), _pr, 1, border_radius=9)
+                _br = pygame.Rect(_pr.x + 12, _pr.bottom - 9, _pr.w - 24, 5)
+                pygame.draw.rect(self.canvas, (40, 52, 72), _br, border_radius=3)
+                _fw = int(_br.w * (1.0 if self._rol_phase == "extracting" else _pct))
+                if _fw > 0:
+                    pygame.draw.rect(self.canvas, (88, 224, 148), pygame.Rect(_br.x, _br.y, _fw, _br.h), border_radius=3)
+                self._blit_text_centered(self.canvas, _pf.render(_lbl, True, (235, 248, 255)), (_pr.centerx, _pr.y + 15))
 
             if self.sys_settings.get("show_fps"):
                 fps_f = self.assets.font("Roboto-Regular.ttf", 15)
