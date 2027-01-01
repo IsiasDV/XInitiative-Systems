@@ -342,7 +342,7 @@ SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2
 MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://xinit2.riseoflyric.com").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.31"
+APP_VERSION = "2.2.32"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -2541,6 +2541,7 @@ def download_and_extract_itch_game(
     item: dict[str, Any],
     api_key: str,
     progress_cb: Callable[[str], None],
+    raw_progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> tuple[str, bool]:
     """
     Download the latest game build into games/<slug>/, auto-extract .zip archives,
@@ -2609,6 +2610,11 @@ def download_and_extract_itch_game(
                     break
                 out_f.write(chunk)
                 downloaded += len(chunk)
+                if raw_progress_cb is not None:
+                    try:
+                        raw_progress_cb(downloaded, total, "downloading")
+                    except Exception:
+                        pass
                 if total > 0:
                     pct = int(downloaded * 100 / total)
                     progress_cb(f"Downloading {item['title']}... {pct}%")
@@ -2618,6 +2624,11 @@ def download_and_extract_itch_game(
 
     # 5. Auto-extract .zip archives
     if archive_path.suffix.lower() == ".zip":
+        if raw_progress_cb is not None:
+            try:
+                raw_progress_cb(downloaded, max(total, downloaded), "extracting")
+            except Exception:
+                pass
         progress_cb(f"Extracting {item['title']}...")
         with zipfile.ZipFile(archive_path, "r") as zf:
             zf.extractall(dest_dir)
@@ -3397,10 +3408,18 @@ class StationXApp:
 
         self.active_game_downloads: dict[str, dict[str, Any]] = {}
         self._banner_timer = 0.0
-        self._banner_duration = 1.55
+        self._banner_duration = 1.90
+        self._banner_max_wait = 4.50
         self._banner_skip_upd = "--skip-update-check" in sys.argv
+        self._launch_wait_title = ""
+        self._launch_wait_elapsed = 0.0
+        self._launch_win_check_timer = 0.0
+        self._launch_win_seen = False
+        self._launch_fade_alpha = 255
         self._init_updater_state()
         self.scene = "LAUNCHER_BANNER"
+        if not self._banner_skip_upd:
+            self._start_updater_thread()
         self.status_banner = ""
         self.status_timer = 0.0
         self.launched_proc: subprocess.Popen[Any] | None = None
@@ -4102,25 +4121,22 @@ class StationXApp:
         # wait for it to close, and automatically reopen the menu!
         if self.launched_proc is not None:
             self.launch_detect_timer += dt
-            if self.launch_detect_timer >= 0.35:
-                if self.launched_proc.poll() is None:
-                    proc = self.launched_proc
-                    pygame.quit()
-                    proc.wait()
-                    if getattr(self, "active_native_save_ctx", None):
-                        try:
-                            _capture_native_save_slot(*self.active_native_save_ctx)
-                        except Exception:
-                            pass
-                    elapsed = max(0.0, time.time() - self.launch_start_ts)
+            if self.launch_detect_timer >= 0.25:
+                rc = self.launched_proc.poll()
+                if rc is None:
+                    title = ""
                     if 0 <= self.launched_game_idx < len(self.installed_games):
-                        g = self.installed_games[self.launched_game_idx]
-                        g["time_played_sec"] = float(g.get("time_played_sec", 0.0)) + elapsed
-                        save_json(INSTALLED_GAMES_FILE, self.installed_games)
-                    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), "--skip-update-check"])
+                        title = str(self.installed_games[self.launched_game_idx].get("title", "game"))
+                    self._launch_wait_title = title or "game"
+                    self._launch_wait_elapsed = max(0.0, time.time() - self.launch_start_ts)
+                    self._launch_win_check_timer = 0.0
+                    self._launch_win_seen = False
+                    self.scene = "GAME_LAUNCHING"
+                    return
                 else:
-                    self.set_status("App exited immediately after launch.", 3.5)
+                    self.set_status(f"Game exited immediately (code {rc}).", 4.0)
                     self.launched_proc = None
+                    self._send_heartbeat(status="online", current_game="")
 
         count = len(self.installed_games)
         kb_acts: set[str] = set()
@@ -6118,10 +6134,30 @@ class StationXApp:
             return
         save_json(PENDING_FILE, {"id": item["id"]})
         self.shop_downloading = True
-        self.set_status(f"Preparing {item['title']}...", 10.0)
+        _dl_gid = str(item.get("id", "")).strip()
+        if not hasattr(self, "active_game_downloads"):
+            self.active_game_downloads = {}
+        self.active_game_downloads[_dl_gid] = {"progress": 0.0, "done": 0, "total": 0, "phase": "downloading"}
+        _placeholder_created = False
+        _installed_now = load_json(INSTALLED_GAMES_FILE, [])
+        if not any(str(g.get("id", "")) == _dl_gid for g in _installed_now):
+            _placeholder_created = True
+            _installed_now.append({
+                "id": item["id"],
+                "title": item["title"],
+                "thumb": item.get("thumb", ""),
+                "url": item.get("url", ""),
+                "exe_path": "",
+                "is_web": bool(item.get("is_web", False)),
+                "source": item.get("source", ""),
+            })
+            save_json(INSTALLED_GAMES_FILE, _installed_now)
+            self.installed_games = _installed_now
+        self.set_status(f"Downloading {item['title']}... (added to HOME)", 10.0)
         api_key = self.account.get("itch_api_key", "")
 
         def _worker() -> None:
+            _dl_ok = False
             try:
                 if item.get("source") == "hub" or item.get("hub_url"):
                     self.set_status(f"Connecting to {item['title']} hub...", 4.0)
@@ -6147,12 +6183,23 @@ class StationXApp:
                         existing.update(entry_data)
                     save_json(INSTALLED_GAMES_FILE, installed)
                     self.installed_games = installed
+                    _dl_ok = True
                     self.set_status(f"Added {item['title']} from Hub to HOME!", 3.0)
                     return
 
+                def _raw_cb(done: int, total: int, phase: str) -> None:
+                    if hasattr(self, "active_game_downloads"):
+                        _pct = (done / float(total)) if total > 0 else 0.0
+                        self.active_game_downloads[_dl_gid] = {
+                            "progress": max(0.0, min(1.0, _pct)),
+                            "done": done,
+                            "total": total,
+                            "phase": phase,
+                        }
+
                 try:
                     exe_path, is_web = download_and_extract_itch_game(
-                        item, api_key, lambda msg: self.set_status(msg, 6.0)
+                        item, api_key, lambda msg: self.set_status(msg, 6.0), raw_progress_cb=_raw_cb
                     )
                 except Exception:
                     if item.get("source") in ("itch_single", "mock_paid") and item.get("url"):
@@ -6177,10 +6224,18 @@ class StationXApp:
                     existing["is_web"] = is_web
                 save_json(INSTALLED_GAMES_FILE, installed)
                 self.installed_games = installed
+                _dl_ok = True
                 self.set_status(f"Added {item['title']} to HOME!", 3.0)
             except Exception as exc:
                 self.set_status(f"Download error: {exc}", 4.0)
             finally:
+                if hasattr(self, "active_game_downloads"):
+                    self.active_game_downloads.pop(_dl_gid, None)
+                if not _dl_ok and _placeholder_created:
+                    _cur = load_json(INSTALLED_GAMES_FILE, [])
+                    _cur = [g for g in _cur if str(g.get("id", "")) != _dl_gid]
+                    save_json(INSTALLED_GAMES_FILE, _cur)
+                    self.installed_games = _cur
                 self.shop_downloading = False
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -10116,6 +10171,123 @@ class StationXApp:
         except Exception:
             pass
 
+    def _pid_has_visible_window(self, pid: int) -> bool:
+        if platform.system() != "Windows" or not pid:
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+            found = [False]
+            EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+            def _cb(hwnd: int, _lparam: int) -> bool:
+                if ctypes.windll.user32.IsWindowVisible(hwnd):
+                    wpid = wintypes.DWORD(0)
+                    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+                    if wpid.value == pid:
+                        length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+                        if length > 0:
+                            found[0] = True
+                            return False
+                return True
+
+            ctypes.windll.user32.EnumWindows(EnumWindowsProc(_cb), 0)
+            return found[0]
+        except Exception:
+            return False
+
+    def _finish_launched_game(self, exit_code: int | None = None) -> None:
+        if getattr(self, "active_native_save_ctx", None):
+            try:
+                _capture_native_save_slot(*self.active_native_save_ctx)
+            except Exception:
+                pass
+            self.active_native_save_ctx = None
+        elapsed = max(0.0, time.time() - self.launch_start_ts)
+        title = getattr(self, "_launch_wait_title", "Game")
+        if 0 <= self.launched_game_idx < len(self.installed_games):
+            g = self.installed_games[self.launched_game_idx]
+            title = str(g.get("title", title))
+            g["time_played_sec"] = float(g.get("time_played_sec", 0.0)) + elapsed
+            save_json(INSTALLED_GAMES_FILE, self.installed_games)
+        self.launched_proc = None
+        self._launch_win_seen = False
+        self._send_heartbeat(status="online", current_game="")
+        if exit_code not in (None, 0):
+            self.set_status(f"{title} exited (code {exit_code}).", 4.0)
+        self.scene = "HOME"
+
+    def _update_game_launching(self, dt: float, events: list[pygame.event.Event]) -> None:
+        proc = self.launched_proc
+        if proc is None:
+            self.scene = "HOME"
+            return
+        self._launch_wait_elapsed = max(0.0, time.time() - self.launch_start_ts)
+        self._launch_win_check_timer += dt
+
+        rc = proc.poll()
+        if rc is not None:
+            self._finish_launched_game(rc)
+            return
+
+        # Periodically check on Windows whether the slow-starting game window has appeared yet
+        if platform.system() == "Windows" and not self._launch_win_seen and self._launch_win_check_timer >= 0.5:
+            self._launch_win_check_timer = 0.0
+            if self._pid_has_visible_window(proc.pid):
+                self._launch_win_seen = True
+
+        # Allow manual bail-out back to menu after 3s if a game ever gets stuck
+        for ev in events:
+            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and self._launch_wait_elapsed >= 3.0:
+                self.set_status(f"Returned to menu ({self._launch_wait_title} still running).", 3.5)
+                self.launched_proc = None
+                self._send_heartbeat(status="online", current_game="")
+                self.scene = "HOME"
+                return
+
+    def _draw_game_launching(self, surf: pygame.Surface) -> None:
+        surf.fill((0, 0, 0))
+        _bg, _panel, _card, accent = self._theme_colors()
+        title = getattr(self, "_launch_wait_title", "Game") or "Game"
+        elapsed = getattr(self, "_launch_wait_elapsed", 0.0)
+        win_seen = getattr(self, "_launch_win_seen", False)
+
+        f_title = self.assets.font("Roboto-Regular.ttf", 18 if NATIVE_W <= 640 else 28)
+        f_sub = self.assets.font("Roboto-Regular.ttf", 12 if NATIVE_W <= 640 else 17)
+        f_hint = self.assets.font("Roboto-Regular.ttf", 10 if NATIVE_W <= 640 else 13)
+
+        cx, cy = NATIVE_W // 2, NATIVE_H // 2
+        if win_seen:
+            main_txt = f"Playing {title}..."
+            sub_txt = "Close the game to return to menu"
+        else:
+            dots = "." * (int(elapsed * 2.0) % 4)
+            main_txt = f"Launching {title}{dots}"
+            sub_txt = f"Waiting for game window... {int(elapsed)}s"
+
+        ts = f_title.render(main_txt, True, accent)
+        surf.blit(ts, ts.get_rect(center=(cx, cy - (12 if NATIVE_W <= 640 else 18))))
+
+        ss = f_sub.render(sub_txt, True, (185, 195, 215))
+        surf.blit(ss, ss.get_rect(center=(cx, cy + (16 if NATIVE_W <= 640 else 24))))
+
+        # Smooth pulsing progress bar underneath
+        bw = 180 if NATIVE_W <= 640 else 300
+        bh = 4 if NATIVE_W <= 640 else 6
+        br = pygame.Rect(cx - bw // 2, cy + (36 if NATIVE_W <= 640 else 50), bw, bh)
+        pygame.draw.rect(surf, (30, 34, 44), br, border_radius=bh // 2)
+        seg_w = int(bw * 0.28)
+        pos = ((elapsed * 1.1) % 1.4) - 0.2
+        px = br.x + int(pos * bw)
+        clip = surf.get_clip()
+        surf.set_clip(br)
+        pygame.draw.rect(surf, accent, pygame.Rect(px, br.y, seg_w, bh), border_radius=bh // 2)
+        surf.set_clip(clip)
+
+        if elapsed >= 3.0:
+            hs = f_hint.render("Press Esc to return to menu", True, (115, 125, 145))
+            surf.blit(hs, hs.get_rect(center=(cx, NATIVE_H - (22 if NATIVE_W <= 640 else 32))))
+
     def _update_launcher_banner(self, dt: float, events: list[pygame.event.Event]) -> None:
         self._banner_timer = getattr(self, "_banner_timer", 0.0) + dt
         skip = False
@@ -10124,18 +10296,28 @@ class StationXApp:
                 skip = True
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 skip = True
-        if skip or self._banner_timer >= getattr(self, "_banner_duration", 1.55):
-            if getattr(self, "_banner_skip_upd", False):
-                self.scene = "HOME" if self.account.get("created") else "ACCOUNT"
-            else:
+        min_dur = getattr(self, "_banner_duration", 1.90)
+        max_wait = getattr(self, "_banner_max_wait", 4.50)
+        if not skip and self._banner_timer < min_dur:
+            return
+        if getattr(self, "_banner_skip_upd", False):
+            self.scene = "HOME" if self.account.get("created") else "ACCOUNT"
+            return
+        if getattr(self, "upd_done", False):
+            if getattr(self, "upd_prompt_item", None) is not None:
                 self.scene = "UPDATER"
-                self._start_updater_thread()
+            else:
+                self.scene = "HOME" if self.account.get("created") else "ACCOUNT"
+            return
+        # Still checking in the background: stay on the themed banner until max_wait or skip
+        if skip or self._banner_timer >= max_wait:
+            self.scene = "UPDATER"
 
     def _draw_launcher_banner(self, surf: pygame.Surface) -> None:
         bg_col, panel_col, card_col, accent = self._theme_colors()
         self._draw_theme_bg(surf)
         t = getattr(self, "_banner_timer", 0.0)
-        dur = max(0.5, getattr(self, "_banner_duration", 1.55))
+        dur = max(0.5, getattr(self, "_banner_duration", 1.90))
         p = max(0.0, min(1.0, t / dur))
         # Smooth fade-in then subtle hold then gentle fade-out to updater
         if p < 0.25:
@@ -10249,6 +10431,9 @@ class StationXApp:
             elif self.scene == "LAUNCHER_BANNER":
                 self._update_launcher_banner(dt, events)
                 self._draw_launcher_banner(self.canvas)
+            elif self.scene == "GAME_LAUNCHING":
+                self._update_game_launching(dt, events)
+                self._draw_game_launching(self.canvas)
             elif self.scene == "UPDATER":
                 self.update_updater(dt, events)
                 self.draw_updater(self.canvas)
