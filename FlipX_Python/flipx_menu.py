@@ -411,10 +411,10 @@ BROWSER_USER_AGENT = (
 )
 ITCH_USERNAME = "IsaiahDew"
 SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2053").rstrip("/")
-MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://shop.xinit.riseoflyric.com:2053").rstrip("/")
+MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://xinit2.riseoflyric.com").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "flipx"
-APP_VERSION = "2.2.28"
+APP_VERSION = "2.2.29"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "FlipX_Python.zip"
@@ -2166,7 +2166,7 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
     registry: list[dict[str, Any]] = []
     seen_cat_ids: set[str] = {str(x.get("id", "")).strip() for x in raw_registry}
     # Always query the primary XInitiative shop site first so all FlipX/StationX games live in one place.
-    _shop_alt = "https://shop.xinit.riseoflyric.com"
+    _shop_alt = "https://xinit2.riseoflyric.com:2053"
     _primary_hubs = [MAIN_SHOP_URL]
     if _shop_alt not in _primary_hubs:
         _primary_hubs.append(_shop_alt)
