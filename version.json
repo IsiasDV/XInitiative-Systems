@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.30",
+  "version": "2.2.31",
   "flipx": {
-    "version": "2.2.30",
+    "version": "2.2.31",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "f9230ee8bb3d94b4228f072f8643717d7ff9ebd426b4089a1474a2e146e41d1f",
-    "size_bytes": 10924761
+    "sha256": "fbd8e819586bdb366bd4a1fd579c64d78a4daf3f71a10356d864d929c53cd408",
+    "size_bytes": 10926837
   },
   "stationx": {
-    "version": "2.2.30",
+    "version": "2.2.31",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "f952fcae3c4aa0e336324a4f12800fe1dda19602feea9960a69fd01eea53eabf",
-    "size_bytes": 32122982
+    "sha256": "dfc87acb9cd3ee9d96dae395ee4055a1b4fd066246f78dadc9d4691b5fd2dc2c",
+    "size_bytes": 32125095
   },
-  "notes": "v2.2.30: Fixed _remove_friend() crash from system.log, added inline JS array parsing for xinit2.riseoflyric.com, removed dead :2053 fallback (HTTP 525), and added HTTP status codes + logs/shop_html_sample.txt diagnostic dump."
+  "notes": "v2.2.31: Added theme-based launcher banner splash before the auto-updater, smooth fade-out animation when launching games, greyed-out Home icons with live percentage bars and launch lock during downloads, and normalized update metadata comparison to prevent redundant re-downloads."
 }

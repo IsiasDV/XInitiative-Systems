@@ -135,9 +135,9 @@ def _check_rol_update() -> dict[str, Any]:
         res["error"] = str(exc)
         return res
     if existing_sh is not None and (res["remote_etag"] or res["remote_lm"] or res["remote_len"]):
-        same_etag = (not res["remote_etag"]) or (res["remote_etag"] == str(meta.get("etag", "")))
-        same_lm = (not res["remote_lm"]) or (res["remote_lm"] == str(meta.get("last_modified", "")))
-        same_len = (not res["remote_len"]) or (str(res["remote_len"]) == str(meta.get("content_length", "")))
+        same_etag = (not res["remote_etag"]) or (res["remote_etag"].strip() == str(meta.get("etag", "")).strip())
+        same_lm = (not res["remote_lm"]) or (res["remote_lm"].strip() == str(meta.get("last_modified", "")).strip())
+        same_len = (not res["remote_len"]) or (str(res["remote_len"]).strip() == str(meta.get("content_length", "")).strip())
         res["needs_update"] = not (same_etag and same_lm and same_len)
     return res
 
@@ -342,7 +342,7 @@ SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2
 MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://xinit2.riseoflyric.com").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.30"
+APP_VERSION = "2.2.31"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -3395,12 +3395,12 @@ class StationXApp:
         self.storefront: list[dict[str, Any]] = load_json(STOREFRONT_FILE, [])
         self.store_struct: dict[str, Any] = load_json(STORE_STRUCT_FILE, {"AccountID": 0, "GameID": "NOGAME"})
 
+        self.active_game_downloads: dict[str, dict[str, Any]] = {}
+        self._banner_timer = 0.0
+        self._banner_duration = 1.55
+        self._banner_skip_upd = "--skip-update-check" in sys.argv
         self._init_updater_state()
-        if "--skip-update-check" in sys.argv:
-            self.scene = "HOME" if self.account.get("created") else "ACCOUNT"
-        else:
-            self.scene = "UPDATER"
-            self._start_updater_thread()
+        self.scene = "LAUNCHER_BANNER"
         self.status_banner = ""
         self.status_timer = 0.0
         self.launched_proc: subprocess.Popen[Any] | None = None
@@ -3655,6 +3655,12 @@ class StationXApp:
         threading.Thread(target=_w, daemon=True).start()
 
     def _launch_game(self, game: dict[str, Any]) -> None:
+        _dl_st = self._get_game_download_state(game)
+        if _dl_st is not None:
+            _pct = int(max(0.0, min(1.0, float(_dl_st.get("progress", 0.0) or 0.0))) * 100)
+            self.play_sfx("cancel")
+            self.set_status(f"{game.get('title', 'Game')} is downloading ({_pct}%) — please wait.", 2.5)
+            return
         self.play_sfx("game_start")
         slug = _slugify(game.get("title", "game"))
         exe_path = game.get("exe_path", "").strip()
@@ -3711,6 +3717,7 @@ class StationXApp:
                     si.wShowWindow = 3
                     popen_kwargs["startupinfo"] = si
                     try:
+                        self._fade_out_for_launch(game.get("title", "Rise of Lyric"))
                         self.launched_proc = subprocess.Popen([str(rol_exe)], **popen_kwargs)
                         self.launched_game_idx = self.home_selected_idx
                         self.launch_start_ts = time.time()
@@ -3750,6 +3757,7 @@ class StationXApp:
                 si.wShowWindow = 3  # SW_MAXIMIZE / fullscreen launch
                 popen_kwargs["startupinfo"] = si
             try:
+                self._fade_out_for_launch(game.get("title", "game"))
                 self.launched_proc = subprocess.Popen(cmd, **popen_kwargs)
                 self.launched_game_idx = self.home_selected_idx
                 self.launch_start_ts = time.time()
@@ -4576,7 +4584,12 @@ class StationXApp:
                     scale=sc,
                     alpha=255 if is_sel else 175,
                 )
+                _dl_st = self._get_game_download_state(game)
+                if _dl_st is not None:
+                    icon_3d_surf = self._grey_surface(icon_3d_surf)
                 surf.blit(icon_3d_surf, (gx, gy))
+                if _dl_st is not None:
+                    self._draw_tile_dl_bar(surf, pygame.Rect(gx + 14, gy + 174, 140, 8), _dl_st)
 
             box = pygame.transform.smoothscale(self.assets.img("BorderButtonUi.png"), (190, 190))
             surf.blit(box, (int(self.home_box_x.value()), int(self.home_box_y.value())))
@@ -4598,7 +4611,12 @@ class StationXApp:
                 pygame.draw.rect(surf, _hcard if is_sel else _hpanel, r, border_radius=12)
                 pygame.draw.rect(surf, (255, 225, 100) if is_sel else _hacc, r, 3 if is_sel else 1, border_radius=12)
                 thumb = self.assets.load_game_icon(game, (112, 112))
+                _dl_st = self._get_game_download_state(game)
+                if _dl_st is not None:
+                    thumb = self._grey_surface(thumb)
                 surf.blit(thumb, thumb.get_rect(center=(r.centerx, r.y + 68)))
+                if _dl_st is not None:
+                    self._draw_tile_dl_bar(surf, pygame.Rect(r.x + 28, r.bottom - 42, r.w - 56, 8), _dl_st)
                 gname = str(game.get("title", "Unknown"))[:22]
                 self._blit_text_centered(surf, g_font.render(gname, True, (255, 255, 255)), (r.centerx, r.bottom - 22))
             surf.set_clip(None)
@@ -7843,6 +7861,9 @@ class StationXApp:
         self._rol_phase = "downloading"
         self._rol_done = 0
         self._rol_total = int(self._rol_info.get("remote_len", 0) or 0)
+        if not hasattr(self, "active_game_downloads"):
+            self.active_game_downloads = {}
+        self.active_game_downloads["rise_of_lyric"] = {"progress": 0.0, "done": 0, "total": self._rol_total, "phase": "downloading", "title": "Rise of Lyric"}
         info_snap = dict(self._rol_info)
 
         def _prog(done: int, total: int, phase: str) -> None:
@@ -7850,9 +7871,14 @@ class StationXApp:
             self._rol_total = total
             if phase == "extracting":
                 self._rol_phase = "extracting"
+            if hasattr(self, "active_game_downloads"):
+                _pct = (done / float(total)) if total > 0 else 0.0
+                self.active_game_downloads["rise_of_lyric"] = {"progress": max(0.0, min(1.0, _pct)), "done": done, "total": total, "phase": phase, "title": "Rise of Lyric"}
 
         def _worker() -> None:
             play_sh, err = _download_and_extract_rol(progress_cb=_prog, expected_meta=info_snap)
+            if hasattr(self, "active_game_downloads"):
+                self.active_game_downloads.pop("rise_of_lyric", None)
             if play_sh is not None:
                 self._rol_pending_launch = str(play_sh)
                 if getattr(self, "_rol_bg_active", False):
@@ -7910,6 +7936,7 @@ class StationXApp:
                     _rol_log_dir = BASE_DIR / "logs"
                     _rol_log_dir.mkdir(parents=True, exist_ok=True)
                     _rol_log = (_rol_log_dir / "rol_play.log").open("a", encoding="utf-8")
+                    self._fade_out_for_launch(game.get("title", "Rise of Lyric"))
                     self.launched_proc = subprocess.Popen([bash_exe, str(rol_sh)], cwd=str(rol_sh.parent), env=env, stdout=_rol_log, stderr=_rol_log)
                     self.launched_game_idx = self.home_selected_idx
                     self.launch_start_ts = time.time()
@@ -10021,6 +10048,144 @@ class StationXApp:
             hint = "Installing..." if (self.upd_restart_ready or self.upd_installing) else "Press A / Enter / Esc to skip"
             self._blit_text_centered(surf, s_font.render(hint, True, (155, 175, 205)), (cx, box.bottom - 32))
 
+    def _get_game_download_state(self, game: dict[str, Any]) -> dict[str, Any] | None:
+        dls = getattr(self, "active_game_downloads", None)
+        if not dls or not isinstance(game, dict):
+            return None
+        gid = str(game.get("id", "")).strip().lower()
+        slug = _slugify(game.get("title", "")).lower()
+        for k, st in dls.items():
+            kl = str(k).strip().lower()
+            if (gid and kl == gid) or (slug and kl == slug) or (kl == "rise_of_lyric" and slug == "rise-of-lyric"):
+                return st
+        return None
+
+    def _grey_surface(self, src_s: pygame.Surface) -> pygame.Surface:
+        out = src_s.copy()
+        try:
+            dim = pygame.Surface(out.get_size(), pygame.SRCALPHA)
+            dim.fill((60, 66, 76, 165))
+            out.blit(dim, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            tint = pygame.Surface(out.get_size(), pygame.SRCALPHA)
+            tint.fill((90, 96, 108, 120))
+            out.blit(tint, (0, 0))
+        except Exception:
+            pass
+        return out
+
+    def _draw_tile_dl_bar(self, surf: pygame.Surface, rect: pygame.Rect, dl_st: dict[str, Any]) -> None:
+        pct = max(0.0, min(1.0, float(dl_st.get("progress", 0.0) or 0.0)))
+        phase = str(dl_st.get("phase", "downloading"))
+        bar_h = 6 if NATIVE_W <= 640 else 8
+        bar_r = pygame.Rect(rect.x, rect.y, rect.w, bar_h)
+        pygame.draw.rect(surf, (18, 24, 38), bar_r, border_radius=bar_h // 2)
+        fill_w = int(bar_r.w * (1.0 if phase == "extracting" else pct))
+        if fill_w > 0:
+            pygame.draw.rect(surf, (88, 224, 148), pygame.Rect(bar_r.x, bar_r.y, fill_w, bar_r.h), border_radius=bar_h // 2)
+        pygame.draw.rect(surf, (140, 210, 255), bar_r, 1, border_radius=bar_h // 2)
+        lf = self.assets.font("Roboto-Regular.ttf", 10 if NATIVE_W <= 640 else 12)
+        lbl = "Extracting..." if phase == "extracting" else f"{int(pct * 100)}%"
+        self._blit_text_centered(surf, lf.render(lbl, True, (220, 248, 232)), (bar_r.centerx, bar_r.bottom + (8 if NATIVE_W <= 640 else 11)))
+
+    def _fade_out_for_launch(self, game_title: str = "", duration: float = 0.42) -> None:
+        try:
+            snap = self.canvas.copy()
+            f_t = self.assets.font("Roboto-Regular.ttf", 16 if NATIVE_W <= 640 else 24)
+            _bg, _panel, _card, accent = self._theme_colors()
+            steps = max(12, int(duration * 60))
+            ov = pygame.Surface((NATIVE_W, NATIVE_H), pygame.SRCALPHA)
+            for i in range(1, steps + 1):
+                pygame.event.pump()
+                p = i / float(steps)
+                alpha = int(255 * (p * p * (3.0 - 2.0 * p)))
+                self.canvas.blit(snap, (0, 0))
+                ov.fill((0, 0, 0, min(255, alpha)))
+                self.canvas.blit(ov, (0, 0))
+                if game_title and p > 0.35:
+                    ta = int(255 * min(1.0, (p - 0.35) / 0.45))
+                    ts = f_t.render(f"Launching {game_title}...", True, accent)
+                    ts.set_alpha(ta)
+                    self.canvas.blit(ts, ts.get_rect(center=(NATIVE_W // 2, NATIVE_H // 2)))
+                win_w, win_h = self.window.get_size()
+                if (win_w, win_h) != (NATIVE_W, NATIVE_H):
+                    self.window.blit(pygame.transform.scale(self.canvas, (win_w, win_h)), (0, 0))
+                else:
+                    self.window.blit(self.canvas, (0, 0))
+                pygame.display.flip()
+                self.clock.tick(60)
+        except Exception:
+            pass
+
+    def _update_launcher_banner(self, dt: float, events: list[pygame.event.Event]) -> None:
+        self._banner_timer = getattr(self, "_banner_timer", 0.0) + dt
+        skip = False
+        for ev in events:
+            if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_ESCAPE):
+                skip = True
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                skip = True
+        if skip or self._banner_timer >= getattr(self, "_banner_duration", 1.55):
+            if getattr(self, "_banner_skip_upd", False):
+                self.scene = "HOME" if self.account.get("created") else "ACCOUNT"
+            else:
+                self.scene = "UPDATER"
+                self._start_updater_thread()
+
+    def _draw_launcher_banner(self, surf: pygame.Surface) -> None:
+        bg_col, panel_col, card_col, accent = self._theme_colors()
+        self._draw_theme_bg(surf)
+        t = getattr(self, "_banner_timer", 0.0)
+        dur = max(0.5, getattr(self, "_banner_duration", 1.55))
+        p = max(0.0, min(1.0, t / dur))
+        # Smooth fade-in then subtle hold then gentle fade-out to updater
+        if p < 0.25:
+            a = p / 0.25
+        elif p > 0.80:
+            a = max(0.0, (1.0 - p) / 0.20)
+        else:
+            a = 1.0
+
+        # Subtle themed center banner card
+        bw = 420 if NATIVE_W <= 640 else 720
+        bh = 190 if NATIVE_W <= 640 else 280
+        br = pygame.Rect((NATIVE_W - bw) // 2, (NATIVE_H - bh) // 2, bw, bh)
+        card_s = pygame.Surface((bw, bh), pygame.SRCALPHA)
+        pygame.draw.rect(card_s, (*panel_col, int(228 * a)), (0, 0, bw, bh), border_radius=18)
+        pygame.draw.rect(card_s, (*accent, int(245 * a)), (0, 0, bw, bh), 2 if NATIVE_W <= 640 else 3, border_radius=18)
+        surf.blit(card_s, br.topleft)
+
+        # Glowing top accent line
+        line_w = int((bw - 64) * min(1.0, p * 1.45))
+        if line_w > 0:
+            lr = pygame.Rect(br.centerx - line_w // 2, br.y + (18 if NATIVE_W <= 640 else 26), line_w, 3)
+            pygame.draw.rect(surf, accent, lr, border_radius=2)
+
+        hf = self.assets.font("FOT-KokinEdo Std EB.otf", 34 if NATIVE_W <= 640 else 56)
+        sf = self.assets.font("Roboto-Regular.ttf", 13 if NATIVE_W <= 640 else 19)
+        tf = self.assets.font("Roboto-Regular.ttf", 11 if NATIVE_W <= 640 else 15)
+
+        title_s = hf.render("StationX", True, (255, 255, 255))
+        title_s.set_alpha(int(255 * a))
+        surf.blit(title_s, title_s.get_rect(center=(br.centerx, br.centery - (22 if NATIVE_W <= 640 else 34))))
+
+        theme_lbl = str(self.sys_settings.get("theme", "classic")).replace("_", " ").title()
+        sub_s = sf.render(f"XInitiative System  |  v{APP_VERSION}  |  {theme_lbl}", True, accent)
+        sub_s.set_alpha(int(235 * a))
+        surf.blit(sub_s, sub_s.get_rect(center=(br.centerx, br.centery + (18 if NATIVE_W <= 640 else 26))))
+
+        # Initializing progress bar
+        pw = bw - (84 if NATIVE_W <= 640 else 140)
+        ph = 6 if NATIVE_W <= 640 else 9
+        pr = pygame.Rect(br.centerx - pw // 2, br.bottom - (44 if NATIVE_W <= 640 else 64), pw, ph)
+        pygame.draw.rect(surf, (18, 24, 38), pr, border_radius=ph // 2)
+        fw = int(pr.w * min(1.0, p * 1.15))
+        if fw > 0:
+            pygame.draw.rect(surf, accent, pygame.Rect(pr.x, pr.y, fw, pr.h), border_radius=ph // 2)
+        st_lbl = "Initializing system..." if p < 0.72 else "Checking for updates..."
+        st_s = tf.render(st_lbl, True, (205, 222, 245))
+        st_s.set_alpha(int(230 * a))
+        surf.blit(st_s, st_s.get_rect(center=(br.centerx, pr.bottom + (16 if NATIVE_W <= 640 else 22))))
+
     def run(self) -> None:
         running = True
         while running:
@@ -10081,6 +10246,9 @@ class StationXApp:
                 elif self.scene == "FRIENDS":
                     self.draw_friends(self.canvas)
                 self._draw_vk(self.canvas)
+            elif self.scene == "LAUNCHER_BANNER":
+                self._update_launcher_banner(dt, events)
+                self._draw_launcher_banner(self.canvas)
             elif self.scene == "UPDATER":
                 self.update_updater(dt, events)
                 self.draw_updater(self.canvas)
