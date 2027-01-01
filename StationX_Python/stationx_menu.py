@@ -342,7 +342,7 @@ SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2
 MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://xinit2.riseoflyric.com").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.29"
+APP_VERSION = "2.2.30"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -2048,7 +2048,7 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
     registry: list[dict[str, Any]] = []
     seen_cat_ids: set[str] = {str(x.get("id", "")).strip() for x in raw_registry}
     # Always query the primary XInitiative shop site first so all FlipX/StationX games live in one place.
-    _shop_alt = "https://xinit2.riseoflyric.com:2053"
+    _shop_alt = MAIN_SHOP_URL
     _primary_hubs = [MAIN_SHOP_URL]
     if _shop_alt not in _primary_hubs:
         _primary_hubs.append(_shop_alt)
@@ -2147,6 +2147,15 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                     return gl
             except Exception:
                 pass
+        # 1b) Inline JS arrays like `const games = [...]` or `window.__CATALOG__ = [...]`
+        for m_arr in re.finditer(r'(?:games|listings|catalog|store|apps|products|items)\s*[:=]\s*(\[\s*\{[\s\S]{10,40000}?\}\s*\])', html_txt, re.I):
+            _raw_arr = m_arr.group(1)
+            try:
+                gl = _extract_games_list(json.loads(_raw_arr))
+                if gl:
+                    return gl
+            except Exception:
+                pass
         # 2) Game / download anchor tags
         _skip_labels = {"home", "shop", "store", "login", "sign in", "signup", "register", "account", "cart", "checkout", "about", "contact", "faq", "help", "settings", "privacy", "terms", "back", "download"}
         seen_href: set[str] = set()
@@ -2214,7 +2223,8 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                     _log_shop_sync(f"OK {h_base}{_ep} -> added {added} game(s)")
                     return True
             except Exception as _exc:
-                _log_shop_sync(f"MISS {h_base}{_ep}: {type(_exc).__name__}")
+                _code = f" HTTP {getattr(_exc, 'code', '')}" if getattr(_exc, 'code', None) else ""
+                _log_shop_sync(f"MISS {h_base}{_ep}: {type(_exc).__name__}{_code}")
                 continue
         # Fallback: parse HTML listings from homepage if no JSON endpoint returned games
         try:
@@ -2226,6 +2236,18 @@ def sync_hub_storefront() -> list[dict[str, Any]]:
                 _log_shop_sync(f"OK HTML {h_base}/ -> added {added} game(s)")
                 return True
             _log_shop_sync(f"EMPTY HTML {h_base}/ (len={len(html_txt)})")
+            try:
+                _ld = BASE_DIR / "logs"
+                _ld.mkdir(parents=True, exist_ok=True)
+                _no_b64 = re.sub(r"data:image/[^;]+;base64,[A-Za-z0-9+/=]{80,}", "data:image/...(stripped)", html_txt)
+                _fetches = re.findall(r"""fetch\(\s*["']([^"']+)["']""", _no_b64)[:12]
+                _sample = _no_b64[:4000]
+                (_ld / "shop_html_sample.txt").write_text(
+                    f"URL: {h_base}/\nLEN: {len(html_txt)}\nFETCH_URLS: {_fetches}\n\n{_sample}\n",
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
         except Exception as _exc:
             _log_shop_sync(f"FAIL HTML {h_base}/: {type(_exc).__name__}: {_exc}")
         return False
@@ -6778,7 +6800,7 @@ class StationXApp:
                     if 0 <= idx < len(active_items):
                         item = active_items[idx]
                         if self.fr_tab == "friends":
-                            self._remove_friend(int(item["uniqueID"]))
+                            self._remove_friend(int(item["uniqueID"]), str(item.get("name", "friend")))
                         else:
                             self._respond_friend_request(int(item["uniqueID"]), self.fr_req_sub == 0)
                     return

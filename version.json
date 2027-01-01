@@ -1,19 +1,19 @@
 {
   "repo": "IsiasDV/XInitiative-Systems",
-  "version": "2.2.29",
+  "version": "2.2.30",
   "flipx": {
-    "version": "2.2.29",
+    "version": "2.2.30",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "ed155adc5e6cdcf19749188f8ec8edacb9b818d0c6b99eef298d3269d072e805",
-    "size_bytes": 10924381
+    "sha256": "f9230ee8bb3d94b4228f072f8643717d7ff9ebd426b4089a1474a2e146e41d1f",
+    "size_bytes": 10924761
   },
   "stationx": {
-    "version": "2.2.29",
+    "version": "2.2.30",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "ed8cbb9520df29c9d9e30632db0c2923d3a7456f2a2077a687abc31ad417790e",
-    "size_bytes": 32122610
+    "sha256": "f952fcae3c4aa0e336324a4f12800fe1dda19602feea9960a69fd01eea53eabf",
+    "size_bytes": 32122982
   },
-  "notes": "v2.2.29: Switched main shop catalog & download hub URL to https://xinit2.riseoflyric.com (with fallback to https://xinit2.riseoflyric.com:2053)."
+  "notes": "v2.2.30: Fixed _remove_friend() crash from system.log, added inline JS array parsing for xinit2.riseoflyric.com, removed dead :2053 fallback (HTTP 525), and added HTTP status codes + logs/shop_html_sample.txt diagnostic dump."
 }
