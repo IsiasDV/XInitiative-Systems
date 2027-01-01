@@ -342,7 +342,7 @@ SERVER_URL = os.environ.get("XINIT_SERVER_URL", "https://xinit.riseoflyric.com:2
 MAIN_SHOP_URL = os.environ.get("XINIT_SHOP_URL", "https://xinit2.riseoflyric.com").rstrip("/")
 SERVER_LINK_FILE = BASE_DIR / "server_link.json"
 SYSTEM_KEY = "stationx"
-APP_VERSION = "2.2.32"
+APP_VERSION = "2.2.33"
 # Set this to "username/repo" (e.g. "IsaiahDew/XInitiative-Systems") to pull updates directly from GitHub
 GITHUB_REPO = os.environ.get("XINIT_GITHUB_REPO", "IsiasDV/XInitiative-Systems").strip()
 UPDATE_ZIP_NAME = "StationX_Python.zip"
@@ -2556,7 +2556,7 @@ def download_and_extract_itch_game(
         return str(existing_exe), False
 
     itch_id = item.get("itch_id")
-    download_url = item.get("download_url", "")
+    download_url = str(item.get("download_url") or item.get("archive_url") or "").strip()
     filename = f"{slug}.zip"
 
     # 1. Try official itch.io API if an API key is configured
@@ -2622,8 +2622,9 @@ def download_and_extract_itch_game(
                     mb = downloaded / (1024 * 1024)
                     progress_cb(f"Downloading {item['title']}... {mb:.1f} MB")
 
-    # 5. Auto-extract .zip archives
-    if archive_path.suffix.lower() == ".zip":
+    # 5. Auto-extract .zip / .tar.gz / .tgz / .tar archives
+    _aname = archive_path.name.lower()
+    if _aname.endswith(".zip"):
         if raw_progress_cb is not None:
             try:
                 raw_progress_cb(downloaded, max(total, downloaded), "extracting")
@@ -2633,8 +2634,31 @@ def download_and_extract_itch_game(
         with zipfile.ZipFile(archive_path, "r") as zf:
             zf.extractall(dest_dir)
         archive_path.unlink(missing_ok=True)
+    elif _aname.endswith((".tar.gz", ".tgz", ".tar")):
+        if raw_progress_cb is not None:
+            try:
+                raw_progress_cb(downloaded, max(total, downloaded), "extracting")
+            except Exception:
+                pass
+        progress_cb(f"Extracting {item['title']}...")
+        import tarfile
+        with tarfile.open(archive_path, "r:*") as tf:
+            tf.extractall(dest_dir)
+        archive_path.unlink(missing_ok=True)
 
-    exe = find_executable_in_dir(dest_dir)
+    exe = None
+    _entry = str(item.get("entry_script", "") or "").strip()
+    if _entry:
+        _direct = dest_dir / _entry
+        if _direct.is_file():
+            exe = _direct
+        else:
+            _hits = [h for h in dest_dir.rglob(Path(_entry).name) if h.is_file()]
+            if _hits:
+                _hits.sort(key=lambda c: len(c.parts))
+                exe = _hits[0]
+    if exe is None:
+        exe = find_executable_in_dir(dest_dir)
     return (str(exe) if exe else ""), False
 
 
@@ -3684,7 +3708,20 @@ class StationXApp:
         slug = _slugify(game.get("title", "game"))
         exe_path = game.get("exe_path", "").strip()
         if not exe_path or not Path(exe_path).exists():
-            detected = find_executable_in_dir(GAMES_DIR / slug)
+            _gdir = GAMES_DIR / slug
+            _entry = str(game.get("entry_script", "") or "").strip()
+            detected = None
+            if _entry and _gdir.exists():
+                _direct = _gdir / _entry
+                if _direct.is_file():
+                    detected = _direct
+                else:
+                    _hits = [h for h in _gdir.rglob(Path(_entry).name) if h.is_file()]
+                    if _hits:
+                        _hits.sort(key=lambda c: len(c.parts))
+                        detected = _hits[0]
+            if detected is None:
+                detected = find_executable_in_dir(_gdir)
             if detected:
                 exe_path = str(detected)
                 game["exe_path"] = exe_path
@@ -3792,6 +3829,17 @@ class StationXApp:
 
         local_web = find_local_web_entry(game_dir)
         web_target = str(local_web) if local_web else game_url
+        _missing_arch = str(game.get("archive_url") or game.get("download_url") or "").strip()
+        if not exe_path and not local_web and _missing_arch:
+            self.set_status(f"Downloading {game.get('title', 'game')} first...", 4.0)
+            self._install_or_download_game(game, bypass_view=True)
+            return
+        if web_target and not local_web and web_target.lower().split("?")[0].endswith((".zip", ".tar.gz", ".tgz", ".tar", ".exe")):
+            _dl_item = dict(game)
+            _dl_item["archive_url"] = web_target
+            self.set_status(f"Downloading {game.get('title', 'game')} first...", 4.0)
+            self._install_or_download_game(_dl_item, bypass_view=True)
+            return
         if web_target:
             if not local_web and getattr(self, "system_update_available", False):
                 self.play_sfx("cancel")
@@ -3896,6 +3944,7 @@ class StationXApp:
                 "--social-context",
                 str(SOCIAL_CONTEXT_FILE),
             ]
+            self._fade_out_for_launch(game.get("title", "game"))
             self.launched_proc = subprocess.Popen(cmd, cwd=str(BASE_DIR))
             self.launched_game_idx = self.home_selected_idx
             self.launch_start_ts = time.time()
@@ -6159,9 +6208,25 @@ class StationXApp:
         def _worker() -> None:
             _dl_ok = False
             try:
+                def _raw_cb_hub(done: int, total: int, phase: str) -> None:
+                    if hasattr(self, "active_game_downloads"):
+                        _pct = (done / float(total)) if total > 0 else 0.0
+                        self.active_game_downloads[_dl_gid] = {
+                            "progress": max(0.0, min(1.0, _pct)),
+                            "done": done,
+                            "total": total,
+                            "phase": phase,
+                        }
+
                 if item.get("source") == "hub" or item.get("hub_url"):
                     self.set_status(f"Connecting to {item['title']} hub...", 4.0)
-                    exe_path, is_web = "", bool(item.get("is_web", True))
+                    _hub_dl = str(item.get("archive_url") or item.get("download_url") or "").strip()
+                    if _hub_dl:
+                        exe_path, is_web = download_and_extract_itch_game(
+                            item, api_key, lambda msg: self.set_status(msg, 6.0), raw_progress_cb=_raw_cb_hub
+                        )
+                    else:
+                        exe_path, is_web = "", bool(item.get("is_web", True))
                     thumb_path = _ensure_hub_thumbnail(item)
                     installed = load_json(INSTALLED_GAMES_FILE, [])
                     existing = next((g for g in installed if g.get("id") == item["id"]), None)
@@ -6169,6 +6234,9 @@ class StationXApp:
                         "id": item["id"],
                         "title": item["title"],
                         "hub_url": item.get("hub_url", ""),
+                        "archive_url": item.get("archive_url", ""),
+                        "download_url": item.get("download_url", ""),
+                        "entry_script": item.get("entry_script", ""),
                         "thumb": thumb_path,
                         "url": item.get("url", ""),
                         "exe_path": exe_path,

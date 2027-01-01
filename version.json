@@ -2,18 +2,18 @@
   "repo": "IsiasDV/XInitiative-Systems",
   "version": "2.2.31",
   "flipx": {
-    "version": "2.2.32",
+    "version": "2.2.33",
     "filename": "FlipX_Python.zip",
     "file": "FlipX_Python.zip",
-    "sha256": "527f52ad305d1f694d47dbe59776c6fad4f1daf5e4b36dcea3e519814cd0b9d9",
-    "size_bytes": 10928755
+    "sha256": "f03441cc391a7cfc11b5c4378b99a1bc0f661cbf27c82d3279e8f955967b35d7",
+    "size_bytes": 10929320
   },
   "stationx": {
-    "version": "2.2.32",
+    "version": "2.2.33",
     "filename": "StationX_Python.zip",
     "file": "StationX_Python.zip",
-    "sha256": "5e7d52044b7118337af54719a8eef909928fab9af430c6b32c7e86602f9387b9",
-    "size_bytes": 32127006
+    "sha256": "4a50c05258f90637b76cdaecf3f79652e506551334d825268ca6851861665d2f",
+    "size_bytes": 32127606
   },
   "notes": "v2.2.31: Added theme-based launcher banner splash before the auto-updater, smooth fade-out animation when launching games, greyed-out Home icons with live percentage bars and launch lock during downloads, and normalized update metadata comparison to prevent redundant re-downloads."
 }
